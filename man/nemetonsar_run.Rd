@@ -100,7 +100,10 @@ ratio en réel 64 bits et la date de la tuile entière recollés pour
 chaque passe, au plus 12 octets par cellule et par passe, et les
 sorties d'une bande), en Mo ; sans les fichiers internes de
 \code{\link[=nemetonsar_detecter]{nemetonsar_detecter()}}), \code{feu} (table de \code{\link[=masque_feu]{masque_feu()}}, ou \code{NULL}), \code{journal} (chemin
-du journal).
+du journal), \code{bascule_s1} (liste : \code{date}, la bascule, \code{Date} ;
+\code{periode_apres}, \code{TRUE} si \code{date_fin} atteint la bascule ;
+\code{nb_objets_apres}, nombre d'objets dont la date médiane est à la
+bascule ou après ; \code{avertissement}, le texte émis, ou \code{NA}).
 }
 \description{
 Enchaîne toute la méthode SUFOSAT sur une zone d'intérêt (AOI) et une
@@ -234,6 +237,29 @@ le feu ; décision du 2026-11-22, \strong{provisoire, non sourcé}), et retiré
 si sa part brûlée atteint \code{parametres$seuil_feu} (\code{\link[=masque_feu]{masque_feu()}}). Les
 identifiants des objets retirés ne sont pas réattribués (trous dans la
 numérotation, retrouvables au journal).
+}
+
+\section{Après la bascule Sentinel-1A vers 1C/1D}{
+ Le calage du seuil
+vient de Sentinel-1A. Depuis la bascule (date lue dans
+\code{\link[=capteurs_sufosat]{capteurs_sufosat()}}, 2026-06-30), davantage de forêts intactes passent
+sous le seuil : les détections datées à partir de cette date sont à
+confirmer avec une autre source, par exemple Sentinel-2. L'effet varie
+selon l'orbite et le mois ; aucune correction n'est appliquée et aucune
+détection n'est retirée. Quand la période demandée atteint la bascule,
+un avertissement de classe \code{nemetonsar_avertissement_bascule} est émis,
+écrit au journal, et l'élément \code{bascule_s1} de la sortie le dit (même
+si aucun objet n'est daté après la bascule).
+}
+
+\section{FF0 et FO0, ce que la carte date}{
+ Avec \code{bdforet}, les postes
+\code{FF0} et \code{FO0} de la BD Forêt v2 (« sans couvert arboré » au relevé)
+comptent comme forêt. La carte vise les coupes d'arbres, mais sur ces
+deux postes un événement daté \strong{n'est pas forcément une coupe
+d'arbres} : il n'y avait pas de couvert arboré au relevé. Pour les
+écarter, construire le masque avec \code{\link[=masque_foret_bdforet]{masque_foret_bdforet()}} et un
+\code{codes_foret} sans eux (\code{\link[=nemetonsar_run]{nemetonsar_run()}} emploie les codes par défaut).
 }
 
 \section{Masque neige }{

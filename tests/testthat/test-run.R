@@ -962,6 +962,49 @@ test_that("mission 023 : raster d'attribution en INT4S, sans avertissement, vale
 
 # Essai réel (réseau) -----------------------------------------------------------
 
+test_that("bascule S1 : avertie \u00e0 partir de la date de capteurs_sufosat(), pas avant", {
+  avant <- bascule_s1(as.Date("2026-06-29"), as.Date("2026-06-29"))
+  expect_false(avant$periode_apres)
+  expect_true(is.na(avant$avertissement))
+  apres <- bascule_s1(as.Date("2026-06-30"), as.Date(c("2026-06-29", "2026-06-30")))
+  expect_true(apres$periode_apres)
+  expect_equal(apres$date, as.Date("2026-06-30"))
+  expect_equal(apres$nb_objets_apres, 1L)
+  expect_match(apres$avertissement, "Sentinel-2")
+  # Sans objet apr\u00e8s la bascule, la p\u00e9riode suffit.
+  expect_equal(bascule_s1(as.Date("2026-12-31"), as.Date(character(0)))$nb_objets_apres, 0L)
+})
+
+test_that("bascule S1 : p\u00e9riode avant la bascule, champ pr\u00e9sent et pas d'avertissement", {
+  expect_false(res$bascule_s1$periode_apres)
+  expect_equal(res$bascule_s1$nb_objets_apres, 0L)
+  expect_false(any(grepl("## Avertissement", readLines(res$journal, encoding = "UTF-8"))))
+})
+
+test_that("bascule S1 : date d\u00e9plac\u00e9e, avertissement \u00e9mis et carte inchang\u00e9e", {
+  local_mocked_bindings(capteurs_sufosat = function() {
+    list("2014-04-03" = "S1A", "2019-07-01" = c("S1C", "S1D"))
+  })
+  dossier <- tempfile("run-bascule-")
+  expect_warning(
+    r <- nemetonsar_run(aoi_2z, "2019-01-01", "2020-06-30", dossier,
+                        tcd = tcd_run, effis = effis_run(),
+                        lire_images = lire_synthetique),
+    class = "nemetonsar_avertissement_bascule"
+  )
+  expect_equal(r$bascule_s1$date, as.Date("2019-07-01"))
+  expect_equal(r$bascule_s1$nb_objets_apres,
+               sum(r$objets$date_mediane_date >= as.Date("2019-07-01")))
+  expect_gt(r$bascule_s1$nb_objets_apres, 0L)
+  expect_true(any(grepl("## Avertissement", readLines(r$journal, encoding = "UTF-8"))))
+  # Aucun calcul ne change : m\u00eame table et m\u00eames rasters que sans avertissement.
+  expect_equal(r$objets, res$objets)
+  for (n in c("dates", "ratio", "objets_raster")) {
+    expect_identical(terra::values(terra::rast(r$fichiers[[n]])),
+                     terra::values(terra::rast(res$fichiers[[n]])))
+  }
+})
+
 test_that("essai r\u00e9el : 1 km x 1 km dans les Landes, premier trimestre 2025", {
   skip_if(Sys.getenv("NEMETONSAR_TESTS_RESEAU") != "true",
           "test r\u00e9seau : d\u00e9finir NEMETONSAR_TESTS_RESEAU=true")

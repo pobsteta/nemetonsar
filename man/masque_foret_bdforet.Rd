@@ -77,8 +77,10 @@ Les deux postes rattachés au niveau I « Lande » (\code{LA4} lande, \code{LA6}
 formation herbacée, moins de 10 \% de couvert arboré) sont non-forêt.
 Les postes \code{FF0} et \code{FO0} (« sans couvert arboré » : coupe rase,
 incident, jeune peuplement) sont forêt au sens de l'IGN et donc dans
-le défaut, alors que le TCD les verrait peu couverts : \strong{à trancher
-par Pascal}. Un code hors des 32 postes de la nomenclature donne un
+le défaut, alors que le TCD les verrait peu couverts (gardés sur
+décision du 2026-11-24). Sur ces deux postes, un événement daté par la
+carte \strong{n'est pas forcément une coupe d'arbres} : il n'y avait pas de
+couvert arboré au relevé. Un code hors des 32 postes de la nomenclature donne un
 avertissement (il est non-forêt s'il n'est pas dans \code{codes_foret}).
 \item \strong{Rastérisation} sur \code{grille} : les polygones sont reprojetés dans le
 système de \code{grille} (Lambert-93 vers UTM), puis une cellule est forêt
