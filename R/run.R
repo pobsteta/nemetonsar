@@ -10,6 +10,8 @@
 #' la fermeture sont jugées sur les objets entiers, masque feu
 #' ([masque_feu()]) et journal d'exécution.
 #'
+#' La carte commence en 2019 : 2018 est hors périmètre.
+#'
 #' @section Déroulé par tuile :
 #'   1. **Images.** Les images sont lues du 1er janvier de
 #'      `parametres$annee_noyau` (ou de `date_debut` si elle est plus
@@ -123,6 +125,37 @@
 #'   identifiants des objets retirés ne sont pas réattribués (trous dans la
 #'   numérotation, retrouvables au journal).
 #'
+#' @section Après la bascule Sentinel-1A vers 1C/1D: Le calage du seuil
+#'   vient de Sentinel-1A. Depuis la bascule (date lue dans
+#'   [capteurs_sufosat()], 2026-06-30), davantage de forêts intactes passent
+#'   sous le seuil : les détections datées à partir de cette date sont à
+#'   confirmer avec une autre source, par exemple Sentinel-2. L'effet varie
+#'   selon l'orbite et le mois ; aucune correction n'est appliquée et aucune
+#'   détection n'est retirée. Quand la période demandée atteint la bascule,
+#'   un avertissement de classe `nemetonsar_avertissement_bascule` est émis,
+#'   écrit au journal, et l'élément `bascule_s1` de la sortie le dit (même
+#'   si aucun objet n'est daté après la bascule).
+#'
+#'   C'est un vrai avertissement R. Pour l'intercepter sans perdre la sortie,
+#'   employer `withCallingHandlers()` avec `invokeRestart("muffleWarning")`.
+#'   Avec `tryCatch(warning = )`, la sortie de la fonction est perdue alors
+#'   que les fichiers sont écrits.
+#'
+#' @section FF0 et FO0, ce que la carte date: Avec `bdforet`, les postes
+#'   `FF0` et `FO0` de la BD Forêt v2 (« sans couvert arboré » au relevé)
+#'   comptent comme forêt. La carte vise les coupes d'arbres, mais sur ces
+#'   deux postes un événement daté **n'est pas forcément une coupe
+#'   d'arbres** : il n'y avait pas de couvert arboré au relevé. Pour les
+#'   écarter, lire la BD Forêt, retirer les polygones `FF0` et `FO0`, puis
+#'   donner la couche filtrée (`SpatVector`) à `bdforet` :
+#'   ```
+#'   bdf <- terra::vect("FORMATION_VEGETALE.shp") # la BD Forêt livrée
+#'   bdf <- bdf[!bdf$CODE_TFV %in% c("FF0", "FO0"), ]
+#'   res <- nemetonsar_run(aoi, date_debut, date_fin, dossier, bdforet = bdf)
+#'   ```
+#'   Le champ s'appelle `code_tfv` dans une couche issue du WFS. Les
+#'   polygones retirés comptent alors comme non-forêt.
+#'
 #' @section Masque neige : **Non appliqué** (reporté le 2026-11-22 : MODIS en
 #'   fin de vie, identifiants Earthdata). Le journal le dit.
 #'
@@ -216,7 +249,10 @@
 #'   chaque passe, au plus 12 octets par cellule et par passe, et les
 #'   sorties d'une bande), en Mo ; sans les fichiers internes de
 #'   [nemetonsar_detecter()]), `feu` (table de [masque_feu()], ou `NULL`), `journal` (chemin
-#'   du journal).
+#'   du journal), `bascule_s1` (liste : `date`, la bascule, `Date` ;
+#'   `periode_apres`, `TRUE` si `date_fin` atteint la bascule ;
+#'   `nb_objets_apres`, nombre d'objets dont la date médiane est à la
+#'   bascule ou après ; `avertissement`, le texte émis, ou `NA`).
 #'
 #' @seealso [aoi_preparer()], [s1_rechercher()], [s1_lire()],
 #'   [masque_foret()], [masque_foret_bdforet()], [nemetonsar_detecter()],
@@ -506,16 +542,57 @@ nemetonsar_run <- function(aoi, date_debut, date_fin, dossier,
          "des images lues ; ",
          "voir aussi les r\u00e9glages marqu\u00e9s provisoires de parametres_sufosat().")
 
+  bascule <- bascule_s1(periode[2], table$date_mediane_date)
+  if (bascule$periode_apres) {
+    ecrire("")
+    ecrire("## Avertissement")
+    ecrire(bascule$avertissement)
+  }
+
   j$statut <- "termin\u00e9"
   tuiles <- do.call(rbind, lapply(resultats, `[[`, "resume"))
   rownames(tuiles) <- NULL
+  if (bascule$periode_apres) {
+    warning(structure(
+      class = c("nemetonsar_avertissement_bascule", "warning", "condition"),
+      list(message = bascule$avertissement, call = NULL)
+    ))
+  }
   invisible(list(
     fichiers = c(fichiers, journal = fichier_journal),
     objets = table,
     tuiles = tuiles,
     feu = feu,
-    journal = fichier_journal
+    journal = fichier_journal,
+    bascule_s1 = bascule
   ))
+}
+
+# Bascule Sentinel-1A -> 1C/1D ------------------------------------------------
+
+# Première date de capteurs_sufosat() à partir de laquelle S1A ne sert plus.
+date_bascule_s1 <- function() {
+  capteurs <- capteurs_sufosat()
+  sans_1a <- !vapply(capteurs, function(x) "S1A" %in% x, logical(1))
+  min(as.Date(names(capteurs)[sans_1a]))
+}
+
+# Élément `bascule_s1` de la sortie de nemetonsar_run().
+bascule_s1 <- function(date_fin, dates_objets) {
+  date <- date_bascule_s1()
+  apres <- date_fin >= date
+  n <- sum(dates_objets >= date, na.rm = TRUE)
+  texte <- NA_character_
+  if (apres) {
+    texte <- paste0(
+      "Cette p\u00e9riode atteint la bascule Sentinel-1A vers 1C/1D (", format(date), "). ",
+      "Le calage du seuil vient de Sentinel-1A ; depuis la bascule, davantage de for\u00eats ",
+      "intactes passent sous le seuil ; l'effet varie selon l'orbite et le mois. Les d\u00e9tections dat\u00e9es \u00e0 partir du ",
+      format(date), " (", n, " objet(s) sur cette carte) sont \u00e0 confirmer avec une autre ",
+      "source, par exemple Sentinel-2."
+    )
+  }
+  list(date = date, periode_apres = apres, nb_objets_apres = n, avertissement = texte)
 }
 
 # Une tuile --------------------------------------------------------------------

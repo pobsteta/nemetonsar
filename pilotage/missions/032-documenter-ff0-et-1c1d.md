@@ -6,7 +6,7 @@
 
 **En une phrase (quoi, et pourquoi) :** Écrire clairement dans la documentation du package que, sur les postes BD Forêt FF0 et FO0 (sans couvert arboré au relevé), la carte peut dater des événements qui ne sont pas des coupes d'arbres, et ajouter à la documentation et aux sorties de `nemetonsar_run()` un avertissement pour les détections postérieures au 2026-06-30 (bascule Sentinel-1A → 1C/1D), pour que l'utilisateur sache ce qu'il lit, puisque Pascal a choisi de garder FF0/FO0 et de publier après la bascule.
 
-**Redite par l'agent :** _à compléter par l'agent avant d'agir._
+**Redite par l'agent :** avertir l'utilisateur, dans la sortie de `nemetonsar_run()` et dans l'aide, que les coupes datées après la bascule Sentinel-1A → 1C/1D sont à confirmer, et dire dans l'aide que sur FF0 et FO0 un événement daté n'est pas forcément une coupe d'arbres.
 
 ## Point de départ
 

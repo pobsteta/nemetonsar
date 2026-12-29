@@ -142,8 +142,10 @@ masque_foret <- function(tcd, grille, parametres = parametres_sufosat(),
 #'    formation herbacée, moins de 10 % de couvert arboré) sont non-forêt.
 #'    Les postes `FF0` et `FO0` (« sans couvert arboré » : coupe rase,
 #'    incident, jeune peuplement) sont forêt au sens de l'IGN et donc dans
-#'    le défaut, alors que le TCD les verrait peu couverts : **à trancher
-#'    par Pascal**. Un code hors des 32 postes de la nomenclature donne un
+#'    le défaut, alors que le TCD les verrait peu couverts (gardés sur
+#'    décision du 2026-11-24). Sur ces deux postes, un événement daté par la
+#'    carte **n'est pas forcément une coupe d'arbres** : il n'y avait pas de
+#'    couvert arboré au relevé. Un code hors des 32 postes de la nomenclature donne un
 #'    avertissement (il est non-forêt s'il n'est pas dans `codes_foret`).
 #' 3. **Rastérisation** sur `grille` : les polygones sont reprojetés dans le
 #'    système de `grille` (Lambert-93 vers UTM), puis une cellule est forêt

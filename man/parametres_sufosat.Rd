@@ -153,6 +153,15 @@ Les défauts dits \strong{provisoires} répondent à un point que l'article ne
 précise pas ; ils ont été fixés par décision du 2026-11-22 et \strong{gèlent au
 jalon 2} (comparaison à la carte SUFOSAT v3.0.1).
 }
+\section{Bascule Sentinel-1A vers 1C/1D}{
+
+Le calage du seuil vient de Sentinel-1A. Depuis la date de bascule de
+\code{capteurs_sufosat()}, davantage de forêts intactes passent sous le seuil :
+ces détections se confirment avec une autre source, par exemple
+Sentinel-2. L'effet varie selon l'orbite et le mois (voir
+\code{\link[=nemetonsar_run]{nemetonsar_run()}}).
+}
+
 \examples{
 p <- parametres_sufosat()
 p
