@@ -50,7 +50,7 @@ yyddd_vers_date(24075L)
 
 ## Versions et releases
 
-Règle, celle de nemeton :
+Règle, celle de nemeton, valable à partir de la prochaine version (les tags jusqu'à v2026.12.2 portent dans `DESCRIPTION` le numéro précédent) :
 
 - Numéro **`AAAA.M.N`** : mois sans zéro ; `N` repart à 1 chaque mois (dernier tag du mois + 1).
 - **Une seule source** : le champ `Version` de `DESCRIPTION`. La version du commit tagué est celle du tag ; la CI ne l'écrit jamais.

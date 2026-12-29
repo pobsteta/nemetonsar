@@ -6,3 +6,5 @@
 # nemetonsar 2026.12.2
 
 Versions publiées jusqu'ici : voir les notes des releases GitHub.
+
+* Les tags jusqu'à v2026.12.2 portent dans `DESCRIPTION` le numéro précédent (v2026.12.2 porte 2026.12.1).

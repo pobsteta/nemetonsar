@@ -73,7 +73,8 @@ Règles de test propres au projet :
 
 `AAAA.M.N` (mois sans zéro) ; seule source : `Version` de `DESCRIPTION` ; `.9000` entre deux versions,
 et une fusion ne publie alors rien. Publier = PR qui pose la version stable et l'entrée de `NEWS.md`.
-Aucun tag ni release à la main. Détail : `README.md`, « Versions et releases ».
+La marque de saut de CI (`[skip ci]` et variantes) dans un message de squash empêcherait la publication.
+`.9001` et un mois avec zéro sont ignorés, pas refusés. Aucun tag ni release à la main. Détail : `README.md`, « Versions et releases ».
 
 ## Règles techniques communes
 

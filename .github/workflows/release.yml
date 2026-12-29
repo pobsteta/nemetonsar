@@ -36,6 +36,8 @@ jobs:
       # construit pas ne laisse aucun tag derrière lui. Règle : .github/scripts/version-stable.sh.
       - name: Décider d'après la version
         id: decision
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           RES=$(.github/scripts/version-stable.sh)
           echo "$RES"
@@ -68,6 +70,8 @@ jobs:
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           TAG: ${{ steps.decision.outputs.new_tag }}
         run: |
+          # Reprise d'une publication interrompue : le tag est déjà sur ce commit, seule la release manque.
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then echo "tag $TAG déjà posé"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "$TAG" -m "nemetonsar $TAG" "$HEAD_SHA"
