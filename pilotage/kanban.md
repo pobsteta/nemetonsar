@@ -29,6 +29,7 @@ _Modèle de carte :_
   - Homme : dev · opus
   - Mission : documenter FF0/FO0 et avertir après la bascule 1C/1D ; après la fusion de 030 ; validée par Pascal le 2026-11-24
   - Moyens : roxygen, README, avertissement de nemetonsar_run()
+  - Réalisée le 2026-12-29 (mission 390 de la plateforme) : PR ouverte, relecture puis validation de Pascal
 
 ## Planifié
 
