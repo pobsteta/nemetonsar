@@ -167,7 +167,8 @@ parametres_sufosat <- function(polarisation = "VH",
 #'   Le calage du seuil vient de Sentinel-1A. Depuis la date de bascule de
 #'   `capteurs_sufosat()`, davantage de forêts intactes passent sous le seuil :
 #'   ces détections se confirment avec une autre source, par exemple
-#'   Sentinel-2 (voir [nemetonsar_run()]).
+#'   Sentinel-2. L'effet varie selon l'orbite et le mois (voir
+#'   [nemetonsar_run()]).
 #' @export
 capteurs_sufosat <- function() {
   list("2014-04-03" = "S1A", "2026-06-30" = c("S1C", "S1D"))

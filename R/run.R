@@ -10,6 +10,8 @@
 #' la fermeture sont jugées sur les objets entiers, masque feu
 #' ([masque_feu()]) et journal d'exécution.
 #'
+#' La carte commence en 2019 : 2018 est hors périmètre.
+#'
 #' @section Déroulé par tuile :
 #'   1. **Images.** Les images sont lues du 1er janvier de
 #'      `parametres$annee_noyau` (ou de `date_debut` si elle est plus
@@ -134,13 +136,25 @@
 #'   écrit au journal, et l'élément `bascule_s1` de la sortie le dit (même
 #'   si aucun objet n'est daté après la bascule).
 #'
+#'   C'est un vrai avertissement R. Pour l'intercepter sans perdre la sortie,
+#'   employer `withCallingHandlers()` avec `invokeRestart("muffleWarning")`.
+#'   Avec `tryCatch(warning = )`, la sortie de la fonction est perdue alors
+#'   que les fichiers sont écrits.
+#'
 #' @section FF0 et FO0, ce que la carte date: Avec `bdforet`, les postes
 #'   `FF0` et `FO0` de la BD Forêt v2 (« sans couvert arboré » au relevé)
 #'   comptent comme forêt. La carte vise les coupes d'arbres, mais sur ces
 #'   deux postes un événement daté **n'est pas forcément une coupe
 #'   d'arbres** : il n'y avait pas de couvert arboré au relevé. Pour les
-#'   écarter, construire le masque avec [masque_foret_bdforet()] et un
-#'   `codes_foret` sans eux ([nemetonsar_run()] emploie les codes par défaut).
+#'   écarter, lire la BD Forêt, retirer les polygones `FF0` et `FO0`, puis
+#'   donner la couche filtrée (`SpatVector`) à `bdforet` :
+#'   ```
+#'   bdf <- terra::vect("FORMATION_VEGETALE.shp") # la BD Forêt livrée
+#'   bdf <- bdf[!bdf$CODE_TFV %in% c("FF0", "FO0"), ]
+#'   res <- nemetonsar_run(aoi, date_debut, date_fin, dossier, bdforet = bdf)
+#'   ```
+#'   Le champ s'appelle `code_tfv` dans une couche issue du WFS. Les
+#'   polygones retirés comptent alors comme non-forêt.
 #'
 #' @section Masque neige : **Non appliqué** (reporté le 2026-11-22 : MODIS en
 #'   fin de vie, identifiants Earthdata). Le journal le dit.
@@ -573,7 +587,7 @@ bascule_s1 <- function(date_fin, dates_objets) {
     texte <- paste0(
       "Cette p\u00e9riode atteint la bascule Sentinel-1A vers 1C/1D (", format(date), "). ",
       "Le calage du seuil vient de Sentinel-1A ; depuis la bascule, davantage de for\u00eats ",
-      "intactes passent sous le seuil. Les d\u00e9tections dat\u00e9es \u00e0 partir du ",
+      "intactes passent sous le seuil ; l'effet varie selon l'orbite et le mois. Les d\u00e9tections dat\u00e9es \u00e0 partir du ",
       format(date), " (", n, " objet(s) sur cette carte) sont \u00e0 confirmer avec une autre ",
       "source, par exemple Sentinel-2."
     )

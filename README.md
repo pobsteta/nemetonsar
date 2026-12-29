@@ -27,7 +27,8 @@ Chaque [release](https://github.com/pobsteta/nemetonsar/releases) fournit aussi 
 
 ## À savoir avant de lire la carte
 
-- **Après le 2026-06-30** (bascule Sentinel-1A vers 1C/1D) : le calage du seuil vient de Sentinel-1A ; depuis la bascule, davantage de forêts intactes passent sous le seuil. Ces détections se confirment avec une autre source, par exemple Sentinel-2. `nemetonsar_run()` avertit et le dit dans `res$bascule_s1`.
+- **Période** : la carte commence en 2019 ; 2018 est hors périmètre.
+- **À partir du 2026-06-30** (bascule Sentinel-1A vers 1C/1D) : le calage du seuil vient de Sentinel-1A ; depuis la bascule, davantage de forêts intactes passent sous le seuil ; l'effet varie selon l'orbite et le mois. Ces détections se confirment avec une autre source, par exemple Sentinel-2. `nemetonsar_run()` avertit et le dit dans `res$bascule_s1`.
 - **Postes BD Forêt FF0 et FO0** (« sans couvert arboré » au relevé, comptés comme forêt) : un événement daté n'y est pas forcément une coupe d'arbres.
 
 ## Exemple

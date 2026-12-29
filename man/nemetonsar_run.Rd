@@ -116,6 +116,9 @@ assemblage des tuiles en Lambert-93, où la graine, la surface minimale et
 la fermeture sont jugées sur les objets entiers, masque feu
 (\code{\link[=masque_feu]{masque_feu()}}) et journal d'exécution.
 }
+\details{
+La carte commence en 2019 : 2018 est hors périmètre.
+}
 \section{Déroulé par tuile }{
 
 \enumerate{
@@ -250,6 +253,11 @@ détection n'est retirée. Quand la période demandée atteint la bascule,
 un avertissement de classe \code{nemetonsar_avertissement_bascule} est émis,
 écrit au journal, et l'élément \code{bascule_s1} de la sortie le dit (même
 si aucun objet n'est daté après la bascule).
+
+C'est un vrai avertissement R. Pour l'intercepter sans perdre la sortie,
+employer \code{withCallingHandlers()} avec \code{invokeRestart("muffleWarning")}.
+Avec \code{tryCatch(warning = )}, la sortie de la fonction est perdue alors
+que les fichiers sont écrits.
 }
 
 \section{FF0 et FO0, ce que la carte date}{
@@ -258,8 +266,16 @@ si aucun objet n'est daté après la bascule).
 comptent comme forêt. La carte vise les coupes d'arbres, mais sur ces
 deux postes un événement daté \strong{n'est pas forcément une coupe
 d'arbres} : il n'y avait pas de couvert arboré au relevé. Pour les
-écarter, construire le masque avec \code{\link[=masque_foret_bdforet]{masque_foret_bdforet()}} et un
-\code{codes_foret} sans eux (\code{\link[=nemetonsar_run]{nemetonsar_run()}} emploie les codes par défaut).
+écarter, lire la BD Forêt, retirer les polygones \code{FF0} et \code{FO0}, puis
+donner la couche filtrée (\code{SpatVector}) à \code{bdforet} :
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{bdf <- terra::vect("FORMATION_VEGETALE.shp") # la BD Forêt livrée
+bdf <- bdf[!bdf$CODE_TFV \%in\% c("FF0", "FO0"), ]
+res <- nemetonsar_run(aoi, date_debut, date_fin, dossier, bdforet = bdf)
+}\if{html}{\out{</div>}}
+
+Le champ s'appelle \code{code_tfv} dans une couche issue du WFS. Les
+polygones retirés comptent alors comme non-forêt.
 }
 
 \section{Masque neige }{

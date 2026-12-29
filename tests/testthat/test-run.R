@@ -960,7 +960,7 @@ test_that("mission 023 : raster d'attribution en INT4S, sans avertissement, vale
   expect_identical(as.integer(terra::extract(qui, xy)[, 1]), c(1L, 2L))
 })
 
-# Essai réel (réseau) -----------------------------------------------------------
+# Bascule Sentinel-1A -> 1C/1D, FF0 et FO0 (mission 032) -----------------------
 
 test_that("bascule S1 : avertie \u00e0 partir de la date de capteurs_sufosat(), pas avant", {
   avant <- bascule_s1(as.Date("2026-06-29"), as.Date("2026-06-29"))
@@ -1005,6 +1005,40 @@ test_that("bascule S1 : date d\u00e9plac\u00e9e, avertissement \u00e9mis et cart
   }
 })
 
+test_that("FF0 et FO0 : les polygones retir\u00e9s de la BD For\u00eat ne sont plus for\u00eat", {
+  carre <- function(i) {
+    terra::as.polygons(terra::ext(700000 + 100 * i, 700100 + 100 * i, 6600000, 6600100),
+                       crs = "EPSG:2154")
+  }
+  bdf <- do.call(rbind, lapply(0:3, carre))
+  bdf$CODE_TFV <- c("FF0", "FO0", "FF1-00", "FO1")
+  grille <- terra::rast(terra::ext(bdf), resolution = 10, crs = "EPSG:2154")
+  foret <- function(b) {
+    v <- terra::values(masque_foret_bdforet(b, grille), mat = FALSE)
+    as.vector(tapply(v, rep(rep(1:4, each = 10), 10), all))
+  }
+  expect_equal(foret(bdf), c(TRUE, TRUE, TRUE, TRUE))
+  # Le chemin conseill\u00e9 par l'aide de nemetonsar_run().
+  filtree <- bdf[!bdf$CODE_TFV %in% c("FF0", "FO0"), ]
+  expect_equal(foret(filtree), c(FALSE, FALSE, TRUE, TRUE))
+})
+
+test_that("l'aide de nemetonsar_run() et de masque_foret_bdforet() nomme FF0 et FO0", {
+  # Sources sous load_all(), paquet install\u00e9 sous R CMD check.
+  d <- path.package("nemetonsar")
+  db <- if (dir.exists(file.path(d, "man"))) {
+    tools::Rd_db(dir = d)
+  } else {
+    tools::Rd_db("nemetonsar", lib.loc = dirname(d))
+  }
+  for (f in c("nemetonsar_run.Rd", "masque_foret_bdforet.Rd")) {
+    texte <- paste(as.character(db[[f]]), collapse = "")
+    expect_match(texte, "FF0", info = f)
+    expect_match(texte, "FO0", info = f)
+  }
+})
+
+# Essai réel (réseau) -----------------------------------------------------------
 test_that("essai r\u00e9el : 1 km x 1 km dans les Landes, premier trimestre 2025", {
   skip_if(Sys.getenv("NEMETONSAR_TESTS_RESEAU") != "true",
           "test r\u00e9seau : d\u00e9finir NEMETONSAR_TESTS_RESEAU=true")
