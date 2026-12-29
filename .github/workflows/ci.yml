@@ -24,11 +24,9 @@ jobs:
         with:
           fetch-depth: 0
 
+      # Échoue aussi si une version stable diffère de la tête de NEWS.md.
       - name: Tester la décision de release
-        run: .github/scripts/test-release-necessaire.sh
-
-      - name: Tester le calcul de version calendaire
-        run: .github/scripts/test-version-calendaire.sh
+        run: .github/scripts/test-version-stable.sh
 
       - name: Configurer R
         uses: r-lib/actions/setup-r@v2

@@ -23,7 +23,7 @@ La chaîne est complète, de l'AOI aux sorties en Lambert-93, avec une commande 
 remotes::install_github("pobsteta/nemetonsar")
 ```
 
-Chaque [release](https://github.com/pobsteta/nemetonsar/releases) fournit aussi l'archive `nemetonsar_AAAA.MM.N.tar.gz`, installable avec `install.packages("<archive>", repos = NULL)`.
+Chaque [release](https://github.com/pobsteta/nemetonsar/releases) fournit aussi l'archive `nemetonsar_AAAA.M.N.tar.gz`, installable avec `install.packages("<archive>", repos = NULL)`.
 
 ## À savoir avant de lire la carte
 
@@ -50,15 +50,15 @@ yyddd_vers_date(24075L)
 
 ## Versions et releases
 
-Les versions sont **calendaires** : `vAAAA.MM.N`, où `N` est le compteur des releases du mois (UTC) et repart à 1 chaque mois.
+Règle, celle de nemeton :
 
-Il n'y a rien à faire à la main. Après la fusion d'une pull request sur `main` :
+- Numéro **`AAAA.M.N`** : mois sans zéro ; `N` repart à 1 chaque mois (dernier tag du mois + 1).
+- **Une seule source** : le champ `Version` de `DESCRIPTION`. La version du commit tagué est celle du tag ; la CI ne l'écrit jamais.
+- Entre deux versions : `AAAA.M.N.9000`, `N` étant la dernière version publiée ; jamais `.9001`. **Une fusion ne publie alors rien.**
+- **Publier** : fusionner une PR qui pose la version stable dans `DESCRIPTION` et l'entrée `# nemetonsar AAAA.M.N` en tête de `NEWS.md` (la CI échoue si elles diffèrent).
+- Après une CI verte sur `main`, le workflow `Release` construit l'archive, pose le tag annoté et crée la release, une seule fois. La PR suivante repasse en `.9000`.
 
-1. La CI doit finir verte.
-2. Le workflow `Release` vérifie qu'une release est nécessaire : un fichier du package doit avoir changé depuis le dernier tag. Les changements limités à `pilotage/`, à `docs/`, aux fichiers `*.md`, au badge et aux tests ne publient rien.
-3. Il calcule la version, pose le tag annoté, construit l'archive du package à cette version et crée la release GitHub avec ses notes.
-
-Le champ `Version` de `DESCRIPTION` porte la dernière version publiée : après chaque release, le workflow l'y écrit par un commit `[skip ci]` sur `main`, qui ne déclenche pas de nouvelle release. Les règles sont dans `.github/scripts/`, avec leurs tests.
+La décision est prise par `.github/scripts/version-stable.sh`, testé par `test-version-stable.sh`.
 
 ### Notation des commits et des pull requests
 
