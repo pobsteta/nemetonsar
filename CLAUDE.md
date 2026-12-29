@@ -69,6 +69,13 @@ Règles de test propres au projet :
 - Les paramètres qui diffèrent entre Bouvet et al. (2018) et SUFOSAT restent des
   paramètres exposés, avec la valeur SUFOSAT par défaut.
 
+## Versions
+
+`AAAA.M.N` (mois sans zéro) ; seule source : `Version` de `DESCRIPTION` ; `.9000` entre deux versions,
+et une fusion ne publie alors rien. Publier = PR qui pose la version stable et l'entrée de `NEWS.md`.
+La marque de saut de CI (`[skip ci]` et variantes) dans un message de squash empêcherait la publication.
+`.9001` et un mois avec zéro sont ignorés, pas refusés. Aucun tag ni release à la main. Détail : `README.md`, « Versions et releases ».
+
 ## Règles techniques communes
 
 - **Pas de code sans tests.** Commande de tests : `.claude/test-command` (pas encore
