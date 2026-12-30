@@ -20,7 +20,8 @@ Depends:
     R (>= 4.1.0)
 Imports:
     parallel,
-    terra
+    terra,
+    tools
 Suggests:
     covr,
     pkgload,

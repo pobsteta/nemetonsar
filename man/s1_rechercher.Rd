@@ -31,7 +31,12 @@ relative, date puis heure, avec les colonnes :
 \item \code{direction} : \code{"ascendante"} ou \code{"descendante"} ;
 \item \code{serie} : nom de la série, lettre de la direction et orbite sur trois
 chiffres (\code{"A030"}, \code{"D008"}) : les noms des piles de \code{\link[=s1_lire]{s1_lire()}} ;
-\item \code{url} : adresse (non signée) du fichier de la polarisation choisie.
+\item \code{url} : adresse (non signée) du fichier de la polarisation choisie ;
+\item \code{traitement} : date de traitement de l'image au catalogue
+(\code{POSIXct}, UTC ; \code{NA} si le catalogue ne la donne pas, cas des items
+relevés le 2026-12-30) ;
+\item \code{somme} : somme de contrôle du fichier source publiée au catalogue
+(\code{file:checksum} ; \code{NA} si absente).
 }
 
 L'attribut \code{"attribution"} porte le texte à reproduire avec toute sortie

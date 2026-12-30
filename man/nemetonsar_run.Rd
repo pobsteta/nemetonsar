@@ -19,7 +19,9 @@ nemetonsar_run(
   bdforet = NULL,
   hauteur_bande = 512L,
   flux = 4L,
-  processus = NULL
+  processus = NULL,
+  dossier_images = NULL,
+  limite_images_mo = 2000
 )
 }
 \arguments{
@@ -86,6 +88,13 @@ tuile d'un seul tenant (disque des images d'une tuile entière). Voir
 \code{NULL} (défaut) : un processus par orbite, au plus le nombre de cœurs
 moins 1 ; \code{1} : calcul en série. Le résultat ne dépend pas de ce
 réglage.}
+
+\item{dossier_images}{\code{NULL} (défaut : images effacées après usage) ou
+un dossier où les garder d'un calcul à l'autre (voir « Images
+gardées »). Exclusif avec \code{lire_images}.}
+
+\item{limite_images_mo}{Taille maximale de \code{dossier_images}, en Mo
+(défaut 2000 ; \code{Inf} : sans limite). Sans effet sans \code{dossier_images}.}
 }
 \value{
 (invisible) Une liste : \code{fichiers} (chemins écrits, nommés),
@@ -100,7 +109,10 @@ ratio en réel 64 bits et la date de la tuile entière recollés pour
 chaque passe, au plus 12 octets par cellule et par passe, et les
 sorties d'une bande), en Mo ; sans les fichiers internes de
 \code{\link[=nemetonsar_detecter]{nemetonsar_detecter()}}), \code{feu} (table de \code{\link[=masque_feu]{masque_feu()}}, ou \code{NULL}), \code{journal} (chemin
-du journal), \code{bascule_s1} (liste : \code{date}, la bascule, \code{Date} ;
+du journal), avec \code{dossier_images} seulement \code{images} (liste :
+\code{dossier}, \code{fichiers_reutilises}, \code{fichiers_lus}, \code{fichiers_gardes},
+\code{fichiers_non_gardes_limite}, \code{fichiers_non_gardes_echec}, \code{place_mo}),
+\code{bascule_s1} (liste : \code{date}, la bascule, \code{Date} ;
 \code{periode_apres}, \code{TRUE} si \code{date_fin} atteint la bascule ;
 \code{nb_objets_apres}, nombre d'objets dont la date médiane est à la
 bascule ou après ; \code{avertissement}, le texte émis, ou \code{NA}).
@@ -131,7 +143,8 @@ une période en 2025 lit donc toutes les images depuis 2018. Une
 orbite sans image de l'année du noyau est écartée (dit au journal).
 Les images sont lues \strong{par bandes de lignes} de la tuile (voir
 « Lecture par bandes ») et effacées dès qu'elles ont servi : elles ne
-sont pas gardées d'une exécution à l'autre (décision du 2026-11-22).
+sont gardées d'une exécution à l'autre que si \code{dossier_images} est
+donné (voir « Images gardées »).
 \item \strong{Masque.} Le masque de la tuile est le masque forêt (TCD si
 \code{tcd} est donné, BD Forêt v2 de l'IGN si \code{bdforet} est donné, lue
 sur l'emprise de la tuile) \strong{et} le morceau d'AOI de la tuile (cellules dont
@@ -310,7 +323,30 @@ peuvent différer de la carte finale à la limite de deux tuiles).
 
 Les images lues (\verb{tuiles/<mgrs>/s1/}) et les fichiers des bandes sont
 effacés après usage, même sur erreur. Rien n'est écrit hors de
-\code{dossier}, sauf les fichiers temporaires de \code{terra}.
+\code{dossier} et de \code{dossier_images}, sauf les fichiers temporaires de
+\code{terra}.
+}
+
+\section{Images gardées}{
+ Sans \code{dossier_images}, les images ne sont pas
+gardées d'un calcul à l'autre. Avec lui, chaque image lue (tuile,
+orbite, date, par bande de lecture) y est gardée telle que \code{\link[=s1_lire]{s1_lire()}}
+l'écrit, et le calcul suivant ne lit sur le réseau que les images
+absentes : la carte est la même au bit près. Une image gardée ne sert
+que si la grille (emprise, \code{hauteur_bande}, filtre), la méthode de
+lecture, les versions de \code{terra}, GDAL et PROJ, les tranches et leur
+date de traitement, somme de contrôle et chemin du fichier au catalogue
+sont les mêmes, et si le fichier est intact ; sinon elle est relue. Le dossier porte \code{ATTRIBUTION.txt}
+(Sentinel-1). Au-delà de \code{limite_images_mo}, les images suivantes ne
+sont pas gardées (dit au journal), sans échec.
+
+\strong{Garder de la place libre sur le disque} : la limite ne regarde que le
+dossier d'images, pas l'espace restant. Des images gardées peuvent
+remplir le disque et faire échouer ensuite l'écriture des sorties du
+calcul. Deux calculs simultanés sur le même dossier comptent chacun de
+leur côté (aucun verrou) : le dossier peut alors dépasser la limite.
+Rien n'est effacé
+d'une ancienne emprise : voir \code{\link[=nemetonsar_images]{nemetonsar_images()}}.
 }
 
 \examples{
