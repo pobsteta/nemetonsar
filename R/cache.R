@@ -12,7 +12,8 @@
 # image : les images gardées avant sont alors relues.
 s1_version_lecture <- 1L
 
-# Limite par défaut du dossier d'images, en Mo (Marsannay : 245 Mo).
+# Limite par défaut du dossier d'images, en Mo (une forêt de quelques km² en
+# prend quelques centaines).
 s1_limite_images_mo <- 2000
 
 # Bandes de lignes d'une tuile de `nl` lignes (NULL : tuile entière).
@@ -82,7 +83,7 @@ s1_image_valide <- function(base, cle) {
   if (!identical(l[1], paste0("md5=", unname(tools::md5sum(tif))))) return(NULL)
   sans <- suppressWarnings(as.integer(sub("^sans_unite=", "", l[2])))
   if (is.na(sans)) return(NULL)
-  list(sans_unite = sans)
+  list(sans_unite = sans, md5 = sub("^md5=", "", l[1]))
 }
 
 s1_copier <- function(de, vers) file.copy(de, vers, overwrite = TRUE)
@@ -106,7 +107,21 @@ s1_garde <- function(dossier, limite_mo) {
   g$gardes <- 0L
   g$refus_limite <- 0L
   g$echecs <- 0L
+  g$annees <- character(0) # années des images gardées par ce calcul
+  s1_nettoyer_tmp(dossier)
   g
+}
+
+# Efface les fichiers provisoires qu'un arrêt brutal a laissés : seulement
+# aux noms et aux places que nemetonsar écrit, et vieux de plus d'un jour (une
+# écriture en cours dure quelques secondes).
+s1_nettoyer_tmp <- function(dossier, age_s = 86400) {
+  f <- list.files(dossier, pattern = "\\.[0-9]+\\.tmp$", recursive = TRUE)
+  motif <- paste0("^(ATTRIBUTION|[^/]+/x-?[0-9]+_y-?[0-9]+_[0-9]+x[0-9]+/s1_[^/]+/",
+                  "[0-9]{4}-[0-9]{2}-[0-9]{2}\\.(tif|cle))\\.[0-9]+\\.tmp$")
+  f <- file.path(dossier, f[grepl(motif, f)])
+  age <- as.numeric(difftime(Sys.time(), file.mtime(f), units = "secs"))
+  unlink(f[!is.na(age) & age > age_s])
 }
 
 s1_octets <- function(dossier) {
@@ -142,6 +157,13 @@ s1_garder <- function(g, fichier, base, cle, sans_unite) {
   }), error = function(e) FALSE)
   g$octets <- g$octets - anciens + sum(file.size(c(tif, fiche)), na.rm = TRUE)
   if (ok) g$gardes <- g$gardes + 1L else g$echecs <- g$echecs + 1L
+  # L'attribution accompagne le dossier dès la première image, au cas où le
+  # calcul n'irait pas au bout.
+  annee <- substr(basename(base), 1L, 4L)
+  if (ok && !annee %in% g$annees) {
+    g$annees <- c(g$annees, annee)
+    s1_ecrire_attribution(g$racine)
+  }
   invisible(ok)
 }
 
@@ -175,6 +197,14 @@ s1_manquantes <- function(items, grilles, dossier, methode = "bilinear") {
     cellules <- cellules + sum(vapply(grilles[absent], terra::ncell, numeric(1)))
   }
   list(nb = length(manquantes), manquantes = sum(manquantes), cellules = cellules)
+}
+
+valide_hauteur_bande <- function(hauteur_bande) {
+  if (!is.null(hauteur_bande) &&
+      (!est_scalaire_num(hauteur_bande) || !is.finite(hauteur_bande) || hauteur_bande < 1 ||
+       hauteur_bande != round(hauteur_bande))) {
+    stop("`hauteur_bande` doit \u00eatre NULL ou un entier au moins \u00e9gal \u00e0 1.", call. = FALSE)
+  }
 }
 
 valide_dossier_images <- function(dossier_images) {
@@ -216,6 +246,7 @@ nemetonsar_images <- function(aoi, date_debut, date_fin, dossier_images,
                               parametres = parametres_sufosat(),
                               hauteur_bande = 512L) {
   valide_dossier_images(dossier_images)
+  valide_hauteur_bande(hauteur_bande)
   p <- valide_parametres(parametres)
   periode <- valide_periode(date_debut, date_fin)
   debut_images <- min(periode[1], as.Date(sprintf("%d-01-01", p$annee_noyau)))

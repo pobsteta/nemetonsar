@@ -229,3 +229,75 @@ test_that("arguments refusés", {
   expect_error(calcul("2019-03-31", 12), "dossier_images")
   expect_error(calcul("2019-03-31", tempfile(), limite_images_mo = -1), "limite_images_mo")
 })
+
+# Reprise 1 ------------------------------------------------------------------
+
+test_that("flux > 1 : aucune tranche n'est lue par le processus principal", {
+  skip_on_os("windows")
+  env <- simuler()
+  trace <- tempfile()
+  simulee <- lire_simule(env)
+  testthat::local_mocked_bindings(s1_lire_un = function(adresse, grille, methode) {
+    cat(Sys.getpid(), "\n", file = trace, append = TRUE, sep = "")
+    simulee(adresse, grille, methode)
+  })
+  items <- catalogue(env)(NULL, "2019-01-01", "2019-03-31")
+  grille <- terra::rast(xmin = 0, xmax = 300, ymin = 0, ymax = 300,
+                        resolution = 10, crs = "EPSG:32630")
+  s1_lire(items[1, ], grille, flux = 4L)
+  s1_lire(items, grille, flux = 4L)
+  expect_false(as.character(Sys.getpid()) %in% readLines(trace))
+})
+
+test_that("copie de travail abîmée d'une image reprise : l'image est relue", {
+  env <- simuler()
+  images <- tempfile("img-")
+  un <- calcul("2019-03-31", images)
+  # La copie de travail réussit « en apparence » mais est tronquée.
+  testthat::local_mocked_bindings(s1_copier = function(de, vers) {
+    ok <- file.copy(de, vers, overwrite = TRUE)
+    if (!grepl("\\.tmp$", vers)) writeBin(readBin(vers, "raw", 100L), vers)
+    ok
+  })
+  env$lus <- character(0)
+  deux <- calcul("2019-03-31", images)
+  expect_equal(deux$images$fichiers_reutilises, 0L)
+  expect_gt(length(env$lus), 0L)
+  expect_identical(cartes(un), cartes(deux))
+})
+
+test_that("ATTRIBUTION.txt est là dès la première image gardée, même si le calcul casse", {
+  env <- simuler()
+  images <- tempfile("img-")
+  simulee <- lire_simule(env)
+  testthat::local_mocked_bindings(s1_lire_un = function(adresse, grille, methode) {
+    if (length(env$lus) >= 6L) stop("coupure")
+    simulee(adresse, grille, methode)
+  })
+  expect_error(calcul("2019-03-31", images), "coupure")
+  expect_gt(length(tifs(images)), 0L)
+  expect_match(readLines(file.path(images, "ATTRIBUTION.txt")), "Copernicus")
+})
+
+test_that("les .tmp anciens de nemetonsar sont effacés, pas les autres", {
+  images <- tempfile("img-")
+  d <- file.path(images, "30TXQ", "x1_y2_3x4", "s1_A030")
+  dir.create(d, recursive = TRUE)
+  anciens <- c(file.path(d, c("2019-01-05.tif.12.tmp", "2019-01-05.cle.12.tmp")),
+               file.path(images, "ATTRIBUTION.12.tmp"))
+  autres <- c(file.path(d, c("notes.tmp", "2019-01-05.tif")), file.path(images, "a.tmp"))
+  recent <- file.path(d, "2019-01-17.tif.99.tmp")
+  file.create(c(anciens, autres, recent))
+  Sys.setFileTime(d, Sys.time())
+  for (f in c(anciens, autres)) Sys.setFileTime(f, Sys.time() - 2 * 86400)
+  s1_garde(images, 2000)
+  expect_false(any(file.exists(anciens)))
+  expect_true(all(file.exists(c(autres, recent))))
+})
+
+test_that("nemetonsar_images() refuse une hauteur de bande invalide", {
+  for (h in list(0, 1.5, "a", c(1, 2), NA)) {
+    expect_error(nemetonsar_images(aoi_test(), "2019-01-01", "2019-03-31", tempfile(),
+                                   hauteur_bande = h), "hauteur_bande")
+  }
+})

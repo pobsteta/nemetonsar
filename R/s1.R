@@ -321,7 +321,8 @@ s1_lire_images <- function(items, grille, signer = TRUE, methode = "bilinear",
       t$cle <- s1_cle(items[t$tranches, , drop = FALSE], grille, methode)
       t$base <- s1_chemin_garde(garde$dossier, grille, t$serie, t$jour)
       v <- s1_image_valide(t$base, t$cle)
-      if (!is.null(v) && isTRUE(s1_copier(paste0(t$base, ".tif"), t$fichier))) {
+      if (!is.null(v) && isTRUE(s1_copier(paste0(t$base, ".tif"), t$fichier)) &&
+          identical(unname(tools::md5sum(t$fichier)), v$md5)) {
         sans_unite <- sans_unite + v$sans_unite
         garde$reutilises <- garde$reutilises + 1L
       } else {
@@ -766,12 +767,21 @@ s1_appliquer <- function(taches, f, flux) {
   # Même règle que la passe 1 (nb_processus(), R/detecter.R) : au plus le
   # nombre de tâches, 2 sous R CMD check (`_R_CHECK_LIMIT_CORES_`), 1 sans
   # fork.
-  n <- nb_processus(flux, length(taches))
+  # Au moins 2 : avec `flux > 1`, une tâche seule est aussi lue par un
+  # enfant. Une lecture réseau faite par le processus principal fige les
+  # enfants créés ensuite (mission 414, reprise 1 ; connexions héritées,
+  # cause probable).
+  n <- nb_processus(flux, max(2L, length(taches)))
   if (n > 1L) {
-    res <- parallel::mclapply(taches, function(t) {
+    # mclapply() lit une liste d'un seul élément dans le processus principal :
+    # une tâche vide la complète.
+    seule <- length(taches) == 1L
+    res <- parallel::mclapply(if (seule) c(taches, list(NULL)) else taches, function(t) {
+      if (is.null(t)) return(0L)
       enfant_sans_fils_terra()
       tryCatch(f(t), error = function(e) structure(conditionMessage(e), class = "s1_erreur"))
     }, mc.cores = n, mc.preschedule = FALSE)
+    if (seule) res <- res[1L]
     for (r in res) {
       if (inherits(r, "s1_erreur")) stop(unclass(r), call. = FALSE)
       if (inherits(r, "try-error")) stop(as.character(r), call. = FALSE)

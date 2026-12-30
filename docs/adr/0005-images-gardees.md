@@ -23,16 +23,20 @@ Un fichier par orbite, date et grille de lecture (bande de la tuile). La fiche
 `.cle` porte la somme MD5 de l'image et ce qui doit être identique pour la
 reprendre : grille, méthode de lecture, versions de terra, GDAL et PROJ,
 tranches, et pour chacune la date de traitement, la somme de contrôle et le
-chemin du fichier source au catalogue (au 2026-12-30 les items n'ont pas de date
-de traitement : ce sont la somme et le chemin qui signalent une republication).
+chemin du fichier source au catalogue (au 2026-12-30, sur 1 000 items
+interrogés dans les Landes, 132 ont une date de traitement et tous une somme de
+contrôle : ce sont la somme et le chemin qui signalent une republication).
 Ni hôte ni jeton. Écriture sous un nom provisoire puis renommage, l'image avant la fiche.
 
 ## Choix prudents (délégation de Pascal du 2026-11-18)
 
-- Limite `limite_images_mo` : 2000 Mo par défaut (Marsannay : 245 Mo ; disque
-  du poste presque plein). Au-delà, les images suivantes ne sont pas gardées.
+- Limite `limite_images_mo` : 2000 Mo par défaut (une forêt de quelques km²
+  prend quelques centaines de Mo). Au-delà, les images suivantes ne sont pas gardées.
 - Un changement de version de terra, GDAL ou PROJ fait relire : un
   téléchargement de trop vaut mieux qu'une carte différente.
 - nemetonsar n'efface rien d'une ancienne emprise : `nemetonsar_images()` rend
   ces dossiers (`autres`), l'appelant décide.
+- La limite ne regarde pas la place libre : en garder. Pas de verrou entre deux
+  calculs sur le même dossier.
+- Avec `flux > 1`, les images ne sont lues que par des processus enfants.
 - Des items sans identifiant ni date de traitement ne sont ni repris ni gardés.

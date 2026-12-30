@@ -4,7 +4,8 @@
   `limite_images_mo`) : seules les images absentes sont relues, la carte est la même au bit près.
   Sans `dossier_images`, rien ne change (ADR 0005).
 * `nemetonsar_images()` dit, avant un calcul, combien d'images manquent et la place du dossier.
-* `s1_rechercher()` rend aussi la date de traitement de chaque image (`traitement`).
+* `s1_rechercher()` rend aussi la date de traitement de chaque image (`traitement`)
+  et la somme de contrôle de son fichier au catalogue (`somme`).
 * Versions : `DESCRIPTION` est la seule source ; la CI n'écrit plus le numéro et une fusion ne publie
   que si la version est stable (`AAAA.M.N`).
 

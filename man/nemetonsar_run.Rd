@@ -338,7 +338,14 @@ lecture, les versions de \code{terra}, GDAL et PROJ, les tranches et leur
 date de traitement, somme de contrôle et chemin du fichier au catalogue
 sont les mêmes, et si le fichier est intact ; sinon elle est relue. Le dossier porte \code{ATTRIBUTION.txt}
 (Sentinel-1). Au-delà de \code{limite_images_mo}, les images suivantes ne
-sont pas gardées (dit au journal), sans échec. Rien n'est effacé
+sont pas gardées (dit au journal), sans échec.
+
+\strong{Garder de la place libre sur le disque} : la limite ne regarde que le
+dossier d'images, pas l'espace restant. Des images gardées peuvent
+remplir le disque et faire échouer ensuite l'écriture des sorties du
+calcul. Deux calculs simultanés sur le même dossier comptent chacun de
+leur côté (aucun verrou) : le dossier peut alors dépasser la limite.
+Rien n'est effacé
 d'une ancienne emprise : voir \code{\link[=nemetonsar_images]{nemetonsar_images()}}.
 }
 

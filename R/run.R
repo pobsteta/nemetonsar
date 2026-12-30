@@ -197,7 +197,14 @@
 #'   date de traitement, somme de contrôle et chemin du fichier au catalogue
 #'   sont les mêmes, et si le fichier est intact ; sinon elle est relue. Le dossier porte `ATTRIBUTION.txt`
 #'   (Sentinel-1). Au-delà de `limite_images_mo`, les images suivantes ne
-#'   sont pas gardées (dit au journal), sans échec. Rien n'est effacé
+#'   sont pas gardées (dit au journal), sans échec.
+#'
+#'   **Garder de la place libre sur le disque** : la limite ne regarde que le
+#'   dossier d'images, pas l'espace restant. Des images gardées peuvent
+#'   remplir le disque et faire échouer ensuite l'écriture des sorties du
+#'   calcul. Deux calculs simultanés sur le même dossier comptent chacun de
+#'   leur côté (aucun verrou) : le dossier peut alors dépasser la limite.
+#' Rien n'est effacé
 #'   d'une ancienne emprise : voir [nemetonsar_images()].
 #'
 #' @param aoi L'AOI : chemin d'un fichier vecteur ou `SpatVector` de
@@ -370,11 +377,7 @@ nemetonsar_run <- function(aoi, date_debut, date_fin, dossier,
     }
     effis <- valide_effis(effis, effis_annee)
   }
-  if (!is.null(hauteur_bande) &&
-      (!est_scalaire_num(hauteur_bande) || !is.finite(hauteur_bande) || hauteur_bande < 1 ||
-       hauteur_bande != round(hauteur_bande))) {
-    stop("`hauteur_bande` doit \u00eatre NULL ou un entier au moins \u00e9gal \u00e0 1.", call. = FALSE)
-  }
+  valide_hauteur_bande(hauteur_bande)
   if (!est_scalaire_num(flux) || !is.finite(flux) || flux < 1 || flux != round(flux)) {
     stop("`flux` doit \u00eatre un entier au moins \u00e9gal \u00e0 1.", call. = FALSE)
   }
