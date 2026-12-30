@@ -22,7 +22,8 @@
 #'      orbite sans image de l'année du noyau est écartée (dit au journal).
 #'      Les images sont lues **par bandes de lignes** de la tuile (voir
 #'      « Lecture par bandes ») et effacées dès qu'elles ont servi : elles ne
-#'      sont pas gardées d'une exécution à l'autre (décision du 2026-11-22).
+#'      sont gardées d'une exécution à l'autre que si `dossier_images` est
+#'      donné (voir « Images gardées »).
 #'   2. **Masque.** Le masque de la tuile est le masque forêt (TCD si
 #'      `tcd` est donné, BD Forêt v2 de l'IGN si `bdforet` est donné, lue
 #'      sur l'emprise de la tuile) **et** le morceau d'AOI de la tuile (cellules dont
@@ -183,7 +184,21 @@
 #'
 #'   Les images lues (`tuiles/<mgrs>/s1/`) et les fichiers des bandes sont
 #'   effacés après usage, même sur erreur. Rien n'est écrit hors de
-#'   `dossier`, sauf les fichiers temporaires de `terra`.
+#'   `dossier` et de `dossier_images`, sauf les fichiers temporaires de
+#'   `terra`.
+#'
+#' @section Images gardées: Sans `dossier_images`, les images ne sont pas
+#'   gardées d'un calcul à l'autre. Avec lui, chaque image lue (tuile,
+#'   orbite, date, par bande de lecture) y est gardée telle que [s1_lire()]
+#'   l'écrit, et le calcul suivant ne lit sur le réseau que les images
+#'   absentes : la carte est la même au bit près. Une image gardée ne sert
+#'   que si la grille (emprise, `hauteur_bande`, filtre), la méthode de
+#'   lecture, les versions de `terra`, GDAL et PROJ, les tranches et leur
+#'   date de traitement, somme de contrôle et chemin du fichier au catalogue
+#'   sont les mêmes, et si le fichier est intact ; sinon elle est relue. Le dossier porte `ATTRIBUTION.txt`
+#'   (Sentinel-1). Au-delà de `limite_images_mo`, les images suivantes ne
+#'   sont pas gardées (dit au journal), sans échec. Rien n'est effacé
+#'   d'une ancienne emprise : voir [nemetonsar_images()].
 #'
 #' @param aoi L'AOI : chemin d'un fichier vecteur ou `SpatVector` de
 #'   polygones (voir [aoi_preparer()]).
@@ -231,6 +246,11 @@
 #' @param flux Nombre de processus qui lisent les images en même temps
 #'   (passé à [s1_lire()] par le lecteur par défaut). Défaut 4,
 #'   **provisoire**.
+#' @param dossier_images `NULL` (défaut : images effacées après usage) ou
+#'   un dossier où les garder d'un calcul à l'autre (voir « Images
+#'   gardées »). Exclusif avec `lire_images`.
+#' @param limite_images_mo Taille maximale de `dossier_images`, en Mo
+#'   (défaut 2000 ; `Inf` : sans limite). Sans effet sans `dossier_images`.
 #' @param processus Nombre de processus de la passe 1 de la détection
 #'   (passé à [nemetonsar_detecter()] ; voir sa section « Parallélisme »).
 #'   `NULL` (défaut) : un processus par orbite, au plus le nombre de cœurs
@@ -249,7 +269,10 @@
 #'   chaque passe, au plus 12 octets par cellule et par passe, et les
 #'   sorties d'une bande), en Mo ; sans les fichiers internes de
 #'   [nemetonsar_detecter()]), `feu` (table de [masque_feu()], ou `NULL`), `journal` (chemin
-#'   du journal), `bascule_s1` (liste : `date`, la bascule, `Date` ;
+#'   du journal), avec `dossier_images` seulement `images` (liste :
+#'   `dossier`, `fichiers_reutilises`, `fichiers_lus`, `fichiers_gardes`,
+#'   `fichiers_non_gardes_limite`, `fichiers_non_gardes_echec`, `place_mo`),
+#'   `bascule_s1` (liste : `date`, la bascule, `Date` ;
 #'   `periode_apres`, `TRUE` si `date_fin` atteint la bascule ;
 #'   `nb_objets_apres`, nombre d'objets dont la date médiane est à la
 #'   bascule ou après ; `avertissement`, le texte émis, ou `NA`).
@@ -283,7 +306,9 @@ nemetonsar_run <- function(aoi, date_debut, date_fin, dossier,
                            bdforet = NULL,
                            hauteur_bande = 512L,
                            flux = 4L,
-                           processus = NULL) {
+                           processus = NULL,
+                           dossier_images = NULL,
+                           limite_images_mo = 2000) {
   debut_calcul <- Sys.time()
   p <- valide_parametres(parametres)
   periode <- valide_periode(date_debut, date_fin)
@@ -353,6 +378,18 @@ nemetonsar_run <- function(aoi, date_debut, date_fin, dossier,
   if (!est_scalaire_num(flux) || !is.finite(flux) || flux < 1 || flux != round(flux)) {
     stop("`flux` doit \u00eatre un entier au moins \u00e9gal \u00e0 1.", call. = FALSE)
   }
+  garde <- NULL
+  if (!is.null(dossier_images)) {
+    valide_dossier_images(dossier_images)
+    if (!is.null(lire_images)) {
+      stop("`dossier_images` ne sert qu'au lecteur par d\u00e9faut : ne pas le donner avec ",
+           "`lire_images`.", call. = FALSE)
+    }
+    if (!est_scalaire_num(limite_images_mo) || is.na(limite_images_mo) || limite_images_mo < 0) {
+      stop("`limite_images_mo` doit \u00eatre un nombre positif ou nul (Mo).", call. = FALSE)
+    }
+    garde <- s1_garde(dossier_images, limite_images_mo)
+  }
   # Même règle que nemetonsar_detecter() (nb_processus()), vérifiée avant
   # tout calcul.
   nb_processus(processus, 1L)
@@ -412,7 +449,12 @@ nemetonsar_run <- function(aoi, date_debut, date_fin, dossier,
   ecrire("Lecture des images : ",
          if (is.null(hauteur_bande)) "d'un seul tenant par tuile" else
            paste0("par bandes de ", hauteur_bande, " lignes de la tuile (plus la bordure du filtre)"),
-         " ; images effac\u00e9es apr\u00e8s usage (non gard\u00e9es d'une ex\u00e9cution \u00e0 l'autre)")
+         if (is.null(garde)) {
+           " ; images effac\u00e9es apr\u00e8s usage (non gard\u00e9es d'une ex\u00e9cution \u00e0 l'autre)"
+         } else {
+           paste0(" ; images gard\u00e9es dans ", dossier_images, " (limite ",
+                  format(limite_images_mo), " Mo), r\u00e9utilis\u00e9es si rien n'a chang\u00e9")
+         })
   ecrire("Passe 1 de la d\u00e9tection : ",
          if (is.null(processus)) "processus = NULL (un par orbite, au plus le nombre de c\u0153urs moins 1)"
          else paste0("processus = ", processus),
@@ -462,8 +504,30 @@ nemetonsar_run <- function(aoi, date_debut, date_fin, dossier,
     resultats[[tuile$mgrs]] <- run_tuile(
       tuile, prep$aoi[[tuile$mgrs]], periode, debut_images, dossier, p,
       tcd, correction_2019, lignes_par_bloc, lire_images, ecrire, bdforet,
-      hauteur_bande, flux, processus
+      hauteur_bande, flux, processus, garde
     )
+  }
+  images <- NULL
+  if (!is.null(garde)) {
+    s1_ecrire_attribution(dossier_images)
+    images <- list(dossier = dossier_images, fichiers_reutilises = garde$reutilises,
+                   fichiers_lus = garde$lus, fichiers_gardes = garde$gardes,
+                   fichiers_non_gardes_limite = garde$refus_limite,
+                   fichiers_non_gardes_echec = garde$echecs,
+                   place_mo = s1_octets(dossier_images) / 1e6)
+    ecrire("## Images gard\u00e9es")
+    ecrire("Fichiers (orbite, date, bande) r\u00e9utilis\u00e9s : ", images$fichiers_reutilises,
+           " ; lus sur le r\u00e9seau : ", images$fichiers_lus, " ; gard\u00e9s : ",
+           images$fichiers_gardes, " ; place du dossier : ", format(round(images$place_mo, 1)), " Mo")
+    if (images$fichiers_non_gardes_limite > 0L) {
+      ecrire("Non gard\u00e9s, limite de ", format(limite_images_mo), " Mo atteinte : ",
+             images$fichiers_non_gardes_limite, " fichier(s).")
+    }
+    if (images$fichiers_non_gardes_echec > 0L) {
+      ecrire("Non gard\u00e9s, \u00e9criture impossible (disque plein, droits) : ",
+             images$fichiers_non_gardes_echec, " fichier(s).")
+    }
+    ecrire("")
   }
 
   # Assemblage en Lambert-93, réétiquetage, feu --------------------------------
@@ -558,14 +622,16 @@ nemetonsar_run <- function(aoi, date_debut, date_fin, dossier,
       list(message = bascule$avertissement, call = NULL)
     ))
   }
-  invisible(list(
+  sortie <- list(
     fichiers = c(fichiers, journal = fichier_journal),
     objets = table,
     tuiles = tuiles,
     feu = feu,
     journal = fichier_journal,
     bascule_s1 = bascule
-  ))
+  )
+  sortie$images <- images # absent sans `dossier_images`
+  invisible(sortie)
 }
 
 # Bascule Sentinel-1A -> 1C/1D ------------------------------------------------
@@ -605,7 +671,7 @@ bascule_s1 <- function(date_fin, dates_objets) {
 run_tuile <- function(tuile, morceau, periode, debut_images, dossier, p, tcd,
                       correction_2019, lignes_par_bloc, lire_images, ecrire,
                       bdforet = NULL, hauteur_bande = NULL, flux = 4L,
-                      processus = NULL) {
+                      processus = NULL, garde = NULL) {
   mgrs <- tuile$mgrs
   dt <- file.path(dossier, "tuiles", mgrs)
   dir.create(dt, showWarnings = FALSE, recursive = TRUE)
@@ -619,19 +685,23 @@ run_tuile <- function(tuile, morceau, periode, debut_images, dossier, p, tcd,
                        stringsAsFactors = FALSE)
   vide <- list(fichiers = NULL, resume = resume, attribution = NA_character_)
 
-  # Images : jamais gardées au-delà de leur usage (décision du 2026-11-22).
+  # Images de travail : effacées après usage. Gardées à part seulement si
+  # l'appelant donne `dossier_images` (ADR 0005).
   d_s1 <- file.path(dt, "s1")
   d_bandes <- file.path(dt, ".nemetonsar_tmp_bandes")
   on.exit(unlink(c(d_s1, d_bandes), recursive = TRUE), add = TRUE)
-  lire <- if (is.null(lire_images)) lecteur_s1(grille, flux) else lire_images
   nl <- terra::nrow(grille)
   nc <- terra::ncol(grille)
   rf <- (p$fenetre_filtre - 1L) %/% 2L
-  bandes <- NULL
-  if (!is.null(hauteur_bande)) {
-    h <- as.integer(min(hauteur_bande, nl))
-    debuts <- seq(1L, nl, by = h)
-    bandes <- data.frame(debut = debuts, n = pmin(h, nl - debuts + 1L))
+  bandes <- bandes_tuile(nl, hauteur_bande)
+  if (!is.null(garde)) garde$dossier <- file.path(garde$racine, mgrs)
+  lire <- if (!is.null(lire_images)) {
+    lire_images
+  } else if (is.null(garde)) {
+    lecteur_s1(grille, flux)
+  } else {
+    lecteur_s1(grille, flux, garde,
+               grilles_lecture(grille, hauteur_bande, rf), limite = garde$limite / 1e6)
   }
   taille_mo <- function(d) {
     f <- list.files(d, recursive = TRUE, full.names = TRUE, all.files = TRUE)
@@ -968,19 +1038,20 @@ parametres_bruts <- function(p) {
 # L'avertissement des fichiers sans métadonnées d'unité de s1_lire() est
 # retenu (les mêmes fichiers reviennent à chaque bande) : son nombre est
 # gardé dans `sans_unite`, et run_tuile() l'émet une fois par tuile.
-lecteur_s1 <- function(grille_tuile, flux) {
+lecteur_s1 <- function(grille_tuile, flux, garde = NULL, grilles = NULL, limite = NULL) {
   items <- NULL
   sans_unite <- 0L
   function(grille, date_debut, date_fin, parametres, dossier) {
     if (is.null(items)) {
       items <<- s1_rechercher(grille_tuile, date_debut, date_fin, parametres)
+      if (!is.null(garde)) annoncer_images(s1_manquantes(items, grilles, garde$dossier), limite)
     }
     if (nrow(items) == 0L) {
       return(list(orbites = list(), dates = list(),
                   attribution = attr(items, "attribution"), items = items))
     }
     withCallingHandlers(
-      s1_lire(items, grille, dossier = dossier, flux = flux),
+      s1_lire_images(items, grille, dossier = dossier, flux = flux, garde = garde),
       warning = function(w) {
         m <- conditionMessage(w)
         if (grepl("(SARPixelContent, Scale)", m, fixed = TRUE)) {
@@ -990,6 +1061,14 @@ lecteur_s1 <- function(grille_tuile, flux) {
       }
     )
   }
+}
+
+# Avant la première lecture d'une tuile : ce qui manque et la place au plus
+# (4 octets par cellule, avant compression).
+annoncer_images <- function(m, limite_mo) {
+  message("Images Sentinel-1 : ", m$manquantes, " \u00e0 lire sur ", m$nb,
+          " ; place au plus ", format(round(4 * m$cellules / 1e6, 1)),
+          " Mo (limite du dossier : ", format(limite_mo), " Mo).")
 }
 
 # Grille des lignes [debut, debut + n - 1] de `grille`, toute sa largeur.

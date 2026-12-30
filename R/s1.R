@@ -52,7 +52,12 @@
 #'   - `direction` : `"ascendante"` ou `"descendante"` ;
 #'   - `serie` : nom de la série, lettre de la direction et orbite sur trois
 #'     chiffres (`"A030"`, `"D008"`) : les noms des piles de [s1_lire()] ;
-#'   - `url` : adresse (non signée) du fichier de la polarisation choisie.
+#'   - `url` : adresse (non signée) du fichier de la polarisation choisie ;
+#'   - `traitement` : date de traitement de l'image au catalogue
+#'     (`POSIXct`, UTC ; `NA` si le catalogue ne la donne pas, cas des items
+#'     relevés le 2026-12-30) ;
+#'   - `somme` : somme de contrôle du fichier source publiée au catalogue
+#'     (`file:checksum` ; `NA` si absente).
 #'
 #'   L'attribut `"attribution"` porte le texte à reproduire avec toute sortie
 #'   dérivée de ces images (`docs/referentiels/licences.md`, formule `[S1]`).
@@ -222,6 +227,14 @@ s1_rechercher <- function(emprise, date_debut, date_fin,
 #' @export
 s1_lire <- function(items, grille, signer = TRUE, methode = "bilinear",
                     dossier = NULL, flux = 4L) {
+  s1_lire_images(items, grille, signer, methode, dossier, flux)
+}
+
+# s1_lire(), avec en plus `garde` (s1_garde(), R/cache.R) : les images
+# gardées utilisables sont copiées au lieu d'être lues, les autres sont
+# lues puis gardées. `garde = NULL` : tout est lu, rien n'est gardé.
+s1_lire_images <- function(items, grille, signer = TRUE, methode = "bilinear",
+                           dossier = NULL, flux = 4L, garde = NULL) {
   colonnes <- c("date", "heure", "serie", "url")
   if (!is.data.frame(items) || !all(colonnes %in% names(items))) {
     stop("`items` doit \u00eatre un data.frame rendu par s1_rechercher() ",
@@ -262,14 +275,6 @@ s1_lire <- function(items, grille, signer = TRUE, methode = "bilinear",
   rownames(items) <- NULL
   adresses <- as.character(items$url)
   jeton <- NULL
-  if (signer) {
-    exiger_rstac("s1_lire(signer = TRUE)")
-    # Un jeton SAS par lecture de tranche, juste avant de l'ouvrir (voir
-    # « Signature des adresses ») ; le premier est demandé ici, dans le
-    # processus principal, avant les processus enfants.
-    jeton <- s1_jetons(s1_fichier_jeton())
-    jeton()
-  }
 
   # Lecture distante : ne pas lister le dossier du fichier (inutile et lent
   # sur un stockage objet). Pas pour les fichiers locaux, dont GDAL doit
@@ -307,8 +312,45 @@ s1_lire <- function(items, grille, signer = TRUE, methode = "bilinear",
                        names = format(t$jour), gdal = s1_options_gtiff)
     sans
   }
-  sans_par_tache <- s1_appliquer(taches, une_date, flux)
-  sans_unite <- sum(sans_par_tache)
+  # Images gardées utilisables : copiées dans `dossier`.
+  sans_unite <- 0L
+  a_lire <- taches
+  if (!is.null(garde)) {
+    a_lire <- list()
+    for (t in taches) {
+      t$cle <- s1_cle(items[t$tranches, , drop = FALSE], grille, methode)
+      t$base <- s1_chemin_garde(garde$dossier, grille, t$serie, t$jour)
+      v <- s1_image_valide(t$base, t$cle)
+      if (!is.null(v) && isTRUE(s1_copier(paste0(t$base, ".tif"), t$fichier))) {
+        sans_unite <- sans_unite + v$sans_unite
+        garde$reutilises <- garde$reutilises + 1L
+      } else {
+        a_lire[[length(a_lire) + 1L]] <- t
+      }
+    }
+  }
+  if (length(a_lire) > 0L && signer) {
+    exiger_rstac("s1_lire(signer = TRUE)")
+    # Un jeton SAS par lecture de tranche, juste avant de l'ouvrir (voir
+    # « Signature des adresses ») ; le premier est demandé ici, dans le
+    # processus principal, avant les processus enfants.
+    jeton <- s1_jetons(s1_fichier_jeton())
+    jeton()
+  }
+  # Avec des images à garder, par petits lots : une coupure ne perd que le
+  # lot en cours.
+  taille <- if (is.null(garde)) length(a_lire) else 4L * as.integer(flux)
+  lots <- if (length(a_lire) == 0L) list() else split(a_lire, (seq_along(a_lire) - 1L) %/% taille)
+  for (lot in lots) {
+    sans <- s1_appliquer(lot, une_date, flux)
+    sans_unite <- sans_unite + sum(sans)
+    if (!is.null(garde)) {
+      garde$lus <- garde$lus + length(lot)
+      for (k in seq_along(lot)) {
+        s1_garder(garde, lot[[k]]$fichier, lot[[k]]$base, lot[[k]]$cle, sans[[k]])
+      }
+    }
+  }
 
   orbites <- list()
   dates <- list()
@@ -435,6 +477,10 @@ s1_table_items <- function(features, date_debut, date_fin, parametres) {
       h <- f$assets[[asset]]$href
       if (is.null(h)) NA_character_ else as.character(h)
     }, character(1)),
+    somme = vapply(features, function(f) {
+      s <- f$assets[[asset]][["file:checksum"]]
+      if (is.null(s)) NA_character_ else as.character(s)[1]
+    }, character(1)),
     debut = vapply(features, function(f) as.character(champ(f, "start_datetime")), character(1)),
     traitement = instant(vapply(features, function(f) as.character(champ(f, "s1:processing_datetime")), character(1))),
     stringsAsFactors = FALSE
@@ -468,7 +514,7 @@ s1_table_items <- function(features, date_debut, date_fin, parametres) {
                         sprintf("%03d", table$orbite))
   table <- table[order(table$orbite, table$date, table$heure, table$id), , drop = FALSE]
   table <- table[, c("id", "date", "heure", "capteur", "orbite", "direction",
-                     "serie", "url")]
+                     "serie", "url", "traitement", "somme")]
   rownames(table) <- NULL
   table
 }

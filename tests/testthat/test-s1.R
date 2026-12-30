@@ -39,7 +39,7 @@ test_that("la fixture est lue et ne contient aucun jeton", {
 
 test_that("par d\u00e9faut, seules les images de 1A de la p\u00e9riode sont gard\u00e9es (2025)", {
   t <- s1_table_items(fixture_s1(), debut_fixture, fin_fixture, parametres_sufosat())
-  expect_named(t, c("id", "date", "heure", "capteur", "orbite", "direction", "serie", "url"))
+  expect_named(t, c("id", "date", "heure", "capteur", "orbite", "direction", "serie", "url", "traitement", "somme"))
   expect_true(all(t$capteur == "S1A"))
   expect_false(any(grepl("HORS_PERIODE|VV_SEUL|ANCIEN", t$id)))
   expect_true(all(t$date >= debut_fixture & t$date <= fin_fixture))
@@ -112,7 +112,7 @@ test_that("une p\u00e9riode resserr\u00e9e filtre les dates, bornes incluses", {
 test_that("une r\u00e9ponse vide donne une table vide aux bonnes colonnes", {
   t <- s1_table_items(list(), debut_fixture, fin_fixture, parametres_sufosat())
   expect_equal(nrow(t), 0L)
-  expect_named(t, c("id", "date", "heure", "capteur", "orbite", "direction", "serie", "url"))
+  expect_named(t, c("id", "date", "heure", "capteur", "orbite", "direction", "serie", "url", "traitement", "somme"))
   expect_s3_class(t$date, "Date")
 })
 
