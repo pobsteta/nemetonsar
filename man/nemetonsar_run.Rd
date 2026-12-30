@@ -345,6 +345,7 @@ dossier d'images, pas l'espace restant. Des images gardées peuvent
 remplir le disque et faire échouer ensuite l'écriture des sorties du
 calcul. Deux calculs simultanés sur le même dossier comptent chacun de
 leur côté (aucun verrou) : le dossier peut alors dépasser la limite.
+
 Rien n'est effacé
 d'une ancienne emprise : voir \code{\link[=nemetonsar_images]{nemetonsar_images()}}.
 }
