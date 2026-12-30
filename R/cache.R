@@ -244,6 +244,9 @@ nemetonsar_images <- function(aoi, date_debut, date_fin, dossier_images,
     nb_manquantes = manquantes,
     manquantes_max_mo = 4 * cellules / 1e6,
     place_mo = s1_octets(dossier_images) / 1e6,
-    autres = as.character(presentes[!nom(presentes) %in% nom(utiles)])
+    autres = {
+      presentes <- as.character(presentes)
+      presentes[!nom(presentes) %in% nom(utiles)]
+    }
   )
 }

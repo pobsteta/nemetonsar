@@ -33,7 +33,7 @@ lire_simule <- function(env) {
     xy <- terra::xyFromCell(grille, seq_len(terra::ncell(grille)))
     v <- 0.2 * (1 + 0.05 * sin(xy[, 1] / 7 + xy[, 2] / 11 + as.numeric(date)))
     coupe <- date > as.Date("2019-07-01") &
-      (floor(xy[, 1] / 100) %% 4 == 0) & (floor(xy[, 2] / 100) %% 4 == 0)
+      (floor(xy[, 1] / 100) %% 2 == 0) & (floor(xy[, 2] / 100) %% 2 == 0)
     v[coupe] <- v[coupe] * 0.15
     r <- terra::rast(grille, nlyrs = 1L)
     terra::values(r) <- v
@@ -69,10 +69,12 @@ calcul <- function(fin, images = NULL, ..., aoi = aoi_test(), h = 40L) {
 }
 
 cartes <- function(res) {
-  lapply(res$fichiers[c("dates", "ratio", "objets")], function(f) {
-    if (grepl("gpkg$", f)) as.data.frame(terra::vect(f), geom = "WKT") else
-      terra::values(terra::rast(f))
+  r <- lapply(res$fichiers[c("dates", "ratio", "objets_raster")], function(f) {
+    terra::values(terra::rast(f))
   })
+  g <- file.path(res$dossier, "objets.gpkg")
+  if (file.exists(g)) r$objets <- as.data.frame(terra::vect(g), geom = "WKT")
+  r
 }
 
 tifs <- function(d) list.files(d, pattern = "\\.tif$", recursive = TRUE, full.names = TRUE)
@@ -95,7 +97,8 @@ test_that("un calcul prolongé ne lit que les images absentes et rend la même c
   trois <- calcul("2020-06-30")
   expect_equal(length(env$lus), n1 + n2)
   expect_identical(cartes(deux), cartes(trois))
-  expect_gt(sum(!is.na(cartes(trois)$objets)), 0L)
+  expect_gt(sum(!is.na(cartes(trois)$objets_raster)), 0L)
+  expect_gt(nrow(cartes(trois)$objets), 0L)
   expect_null(trois$images)
   expect_equal(deux$images$fichiers_reutilises, n1)
   expect_equal(deux$images$fichiers_lus, n2)

@@ -1051,7 +1051,11 @@ lecteur_s1 <- function(grille_tuile, flux, garde = NULL, grilles = NULL, limite 
                   attribution = attr(items, "attribution"), items = items))
     }
     withCallingHandlers(
-      s1_lire_images(items, grille, dossier = dossier, flux = flux, garde = garde),
+      if (is.null(garde)) {
+        s1_lire(items, grille, dossier = dossier, flux = flux)
+      } else {
+        s1_lire_images(items, grille, dossier = dossier, flux = flux, garde = garde)
+      },
       warning = function(w) {
         m <- conditionMessage(w)
         if (grepl("(SARPixelContent, Scale)", m, fixed = TRUE)) {
