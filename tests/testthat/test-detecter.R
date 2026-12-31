@@ -388,7 +388,8 @@ test_that("mission 016 : médiane des dates par objet, cas limites", {
     list(cle = c(2 * 1e5 + 19200, 3 * 1e5 + 19300), n = c(2L, 1L))
   )
   somme_lin <- list(list(lab = integer(0), lin = numeric(0)))
-  tab <- table_objets_blocs(c(1L, 1L, 2L, 3L), 3L, c(4, 3, 2, 5), 100, paires, somme_lin)
+  tab <- table_objets_blocs(c(1L, 1L, 2L, 3L), 3L, c(4, 3, 2, 5), 100, paires, somme_lin,
+                            parametres_sufosat())
   expect_identical(tab$nb_pixels_dates, c(5L, 2L, 0L))
   expect_identical(tab$date_mediane, c(19200L, 19050L, NA))
   expect_equal(tab$date_mediane_date, yyddd_vers_date(c(19200L, 19050L, NA)))

@@ -397,7 +397,7 @@ segmenter_blocs <- function(ratio, date, donnee, p, dossier, lignes_par_bloc, gp
   racines <- unique(racine_o[order(ob$premiere)])
   identifiant <- match(racine_o, racines)
   k <- length(racines)
-  table <- table_objets_blocs(identifiant, k, ob$taille, resolution_m^2, paires, somme_lin)
+  table <- table_objets_blocs(identifiant, k, ob$taille, resolution_m^2, paires, somme_lin, p)
   r_objet <- terra::rast(tmp[["objet"]])
   ecr_obj <- ecrivain(modele, sorties[["objets_raster"]], "INT4S")
   terra::readStart(r_objet)
@@ -628,11 +628,11 @@ somme_par <- function(x, groupe, n) {
 # en dB, sur les pixels détectés avant la fermeture), à partir des comptes
 # agrégés par bande.
 table_objets_blocs <- function(identifiant, k, taille, surface_pixel_m2,
-                               paires, somme_lin) {
+                               paires, somme_lin, p) {
   id <- seq_len(k)
   nb <- as.integer(round(somme_par(taille, identifiant, k)))
   nb_dates <- rep(NA_integer_, k)
-  mediane <- rep(NA_integer_, k)
+  dt <- resumer_dates(integer(0), integer(0), integer(0), k, p)
   ratio_moyen <- rep(NA_real_, k)
   if (k > 0L) {
     cle <- unlist(lapply(paires, `[[`, "cle"), use.names = FALSE)
@@ -641,21 +641,7 @@ table_objets_blocs <- function(identifiant, k, taille, surface_pixel_m2,
     d <- as.integer(round(cle - lab * 1e5))
     obj <- identifiant[lab]
     nb_dates <- as.integer(round(somme_par(n, obj, k)))
-    # Médiane basse par objet : dates YYDDD triées (ordre chronologique dans
-    # un même siècle), comptes cumulés.
-    # Un seul tri, puis comptes cumulés dans chaque objet : la médiane est la
-    # première date dont le compte cumulé atteint le rang (nb + 1) %/% 2.
-    # Linéaire en nombre de couples (objet, date) après le tri.
-    o <- order(obj, d)
-    obj <- obj[o]
-    d <- d[o]
-    cum <- cumsum(as.numeric(n[o]))
-    debut <- !duplicated(obj)
-    avant <- c(0, cum)[which(debut)][cumsum(debut)]
-    rang <- (nb_dates[obj] + 1L) %/% 2L
-    atteint <- which(cum - avant >= rang)
-    premiere <- atteint[!duplicated(obj[atteint])]
-    mediane[obj[premiere]] <- d[premiere]
+    dt <- resumer_dates(obj, d, n, k, p)
     lab_r <- unlist(lapply(somme_lin, `[[`, "lab"), use.names = FALSE)
     lin <- unlist(lapply(somme_lin, `[[`, "lin"), use.names = FALSE)
     obj_r <- identifiant[lab_r]
@@ -668,9 +654,11 @@ table_objets_blocs <- function(identifiant, k, taille, surface_pixel_m2,
     nb_pixels = nb,
     surface_ha = nb * surface_pixel_m2 / 1e4,
     nb_pixels_dates = nb_dates,
-    date_mediane = mediane,
-    date_mediane_date = yyddd_vers_date(mediane),
-    ratio_moyen_db = ratio_moyen
+    date_mediane = dt$date_mediane,
+    date_mediane_date = yyddd_vers_date(dt$date_mediane),
+    ratio_moyen_db = ratio_moyen,
+    part_date_proche = dt$part_date_proche,
+    date_peu_sure = dt$part_date_proche < p$part_date_sure
   )
 }
 

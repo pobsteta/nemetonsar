@@ -100,7 +100,8 @@ gardées »). Exclusif avec \code{lire_images}.}
 (invisible) Une liste : \code{fichiers} (chemins écrits, nommés),
 \code{objets} (table des objets gardés : \code{identifiant}, \code{nb_pixels},
 \code{surface_ha}, \code{nb_pixels_dates}, \code{date_mediane} en \code{YYDDD},
-\code{date_mediane_date}, \code{ratio_moyen_db}, et \code{part_brulee} si \code{effis} est
+\code{date_mediane_date}, \code{ratio_moyen_db}, \code{part_date_proche},
+\code{date_peu_sure} (voir \code{\link[=postprocess]{postprocess()}}), et \code{part_brulee} si \code{effis} est
 donné), \code{tuiles} (une ligne par tuile : images, orbites, objets par
 étape, nombre de bandes \code{nb_bandes}, disque maximal des images d'une
 bande \code{disque_images_mo} et disque maximal de tous les fichiers

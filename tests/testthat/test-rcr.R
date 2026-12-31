@@ -83,7 +83,9 @@ test_that("le rendu a la forme annoncée", {
   serie <- array(niveau, dim = c(2, 3, 8), dimnames = list(c("a", "b"), c("x", "y", "z"), NULL))
   r <- rcr_compute(serie, dates)
   expect_named(r, c("ratio_min_db", "date_min", "date_avant", "duree_xa_jours",
-                    "date_seuil", "date_avant_seuil", "duree_seuil_jours", "parametres"))
+                    "date_seuil", "date_avant_seuil", "duree_seuil_jours", "date_rupture",
+                    "date_avant_rupture", "duree_rupture_jours", "ratio_rupture_db",
+                    "parametres"))
   expect_type(r$date_seuil, "integer")
   expect_identical(dimnames(r$date_seuil), list(c("a", "b"), c("x", "y", "z")))
   expect_identical(dim(r$ratio_min_db), c(2L, 3L))
@@ -575,6 +577,14 @@ avec_avertissements <- function(expr) {
   list(valeur = valeur, avertissements = messages)
 }
 
+# La référence de la mission 016 n'a pas les champs de la règle « rupture ».
+r2 <- function(...) parametres_sufosat(regle_date = "premiere_sous_seuil", ...)
+sans_rupture <- function(x) {
+  champs <- c("date_rupture", "date_avant_rupture", "duree_rupture_jours", "ratio_rupture_db")
+  if (!is.null(x$valeur)) x$valeur[champs] <- NULL else x[[1]][champs] <- NULL
+  x
+}
+
 test_that("mission 016 : rcr_compute() identique au bit près au calcul d'avant", {
   set.seed(163)
   for (cas in 1:12) {
@@ -587,11 +597,11 @@ test_that("mission 016 : rcr_compute() identique au bit près au calcul d'avant"
     if (cas %% 2 == 1) serie[sample(length(serie), length(serie) %/% 5)] <- NA
     if (cas %% 4 == 2) serie[sample(length(serie), 2)] <- 0
     for (p in list(
-      parametres_sufosat(),
-      parametres_sufosat(xb = 4, xb_date = 4),
-      parametres_sufosat(xa = 1L, xb = 2, xb_date = Inf)
+      r2(),
+      r2(xb = 4, xb_date = 4),
+      r2(xa = 1L, xb = 2, xb_date = Inf)
     )) {
-      expect_identical(avec_avertissements(rcr_compute(serie, dates, p)),
+      expect_identical(sans_rupture(avec_avertissements(rcr_compute(serie, dates, p))),
                        avec_avertissements(rcr_016(serie, dates, p)))
     }
   }
@@ -600,8 +610,8 @@ test_that("mission 016 : rcr_compute() identique au bit près au calcul d'avant"
   dates <- seq(as.Date("2019-01-05"), by = 12, length.out = 12)
   serie <- array(1, dim = c(2, 3, 12))
   serie[1, 1, 7:12] <- 1e-20
-  expect_identical(avec_avertissements(rcr_compute(serie, dates)),
-                   avec_avertissements(rcr_016(serie, dates)))
+  expect_identical(sans_rupture(avec_avertissements(rcr_compute(serie, dates, r2()))),
+                   avec_avertissements(rcr_016(serie, dates, r2())))
 })
 
 test_that("mission 016 : sorties figées avant optimisation (empreinte)", {
@@ -680,7 +690,7 @@ test_that("R2 : le seuil de datation fait la frontière, en dB (passage linéair
   serie <- array(niveau, dim = c(1, 1, 20))
   serie[1, 1, 8:20] <- niveau * db_vers_lineaire(-3.5) # marche de -3,5 dB
   # seuil par défaut -3,45 dB : -3,5 dB passe
-  p <- parametres_sufosat()
+  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
   expect_equal(p$seuil_datation_db, -3.45)
   r <- rcr_compute(serie, dates, p)
   expect_equal(yyddd_vers_date(r$date_seuil[1, 1]), dates[8])
@@ -710,7 +720,7 @@ test_that("R2 : égale la définition pixel par pixel (images manquantes, dates 
       serie[l, col, j:nt] <- serie[l, col, j:nt] * db_vers_lineaire(-sample(3:8, 1))
     }
     if (cas %% 2 == 0) serie[sample(length(serie), length(serie) %/% 6)] <- NA
-    for (p in list(parametres_sufosat(),
+    for (p in list(parametres_sufosat(regle_date = "premiere_sous_seuil"),
                    parametres_sufosat(xa = 2L, xb_date = Inf),
                    parametres_sufosat(xb = 4, xb_date = 4, seuil_datation_db = -2.5),
                    parametres_sufosat(xa = 1L, xb_date = 3, seuil_datation_db = -5))) {
@@ -749,7 +759,7 @@ deux_orbites <- function(p) {
 }
 
 test_that("R2 : la première date vient de n'importe quelle orbite, le ratio de l'orbite retenue", {
-  p <- parametres_sufosat()
+  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
   x <- deux_orbites(p)
   comb <- x$comb
   # pixel 1 : la détection retient desc (-6 dB), la date vient de asc, plus ancienne
@@ -779,7 +789,7 @@ test_that("R2 : la première date vient de n'importe quelle orbite, le ratio de 
 })
 
 test_that("R2 : repli sur le minimum quand aucune orbite ne passe sous le seuil", {
-  p <- parametres_sufosat()
+  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
   x <- deux_orbites(p)
   comb <- x$comb
   pm <- deux_orbites(parametres_sufosat(regle_date = "minimum"))$comb
@@ -803,7 +813,7 @@ test_that("R2 : repli sur le minimum quand aucune orbite ne passe sous le seuil"
 })
 
 test_that("R2 : en cas d'égalité de date, la première orbite de la liste l'emporte", {
-  p <- parametres_sufosat()
+  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
   dates <- dates_12(20)
   a <- array(niveau, dim = c(1, 1, 20))
   b <- a
@@ -822,7 +832,7 @@ test_that("R2 : en cas d'égalité de date, la première orbite de la liste l'em
 })
 
 test_that("R2 : une liste de résultats sans les champs de la règle est refusée", {
-  p <- parametres_sufosat()
+  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
   dates <- dates_12(10)
   r <- rcr_compute(array(niveau, dim = c(1, 1, 10)), dates, p)
   r$date_seuil <- NULL
@@ -854,7 +864,7 @@ test_that("R2 : prolonger la série ne change pas une date déjà sortie ; R0 la
       serie[i, 1, j2:n_long] <- serie[i, 1, j2:n_long] * db_vers_lineaire(-4)
     }
   }
-  p <- parametres_sufosat()
+  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
   court <- rcr_compute(serie[, , seq_len(n_court), drop = FALSE], dates[seq_len(n_court)], p)
   long <- rcr_compute(serie, dates, p)
 
@@ -894,7 +904,7 @@ test_that("R2 : prolonger deux orbites ne change pas une date trouvée avant la 
   }
   asc <- fabrique()
   desc <- fabrique()
-  p <- parametres_sufosat()
+  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
   recoupe <- function(n) {
     rcr_combine_orbites(list(
       asc = rcr_compute(asc[, , seq_len(n), drop = FALSE], d_asc[seq_len(n)], p),

@@ -99,7 +99,8 @@
 #' @param dates Vecteur de classe `Date`, strictement croissant, sans `NA`, de
 #'   longueur `dim(serie)[3]` : la date d'acquisition de chaque image.
 #' @param parametres Un objet créé par [parametres_sufosat()] ; seuls `xa`,
-#'   `xb`, `xb_date`, `seuil_datation_db` et `annee_noyau` servent ici.
+#'   `xb`, `xb_date`, `seuil_datation_db`, `xb_rupture` et `annee_noyau`
+#'   servent ici.
 #'
 #' @return Une liste :
 #'   * `ratio_min_db` : matrice (lignes x colonnes) du minimum du ratio de
@@ -115,6 +116,9 @@
 #'   * `date_seuil`, `date_avant_seuil`, `duree_seuil_jours` : comme `date_min`,
 #'     `date_avant` et `duree_xa_jours`, mais à la première date où le ratio de
 #'     datation est au plus égal à `seuil_datation_db` (`NA` si aucune) ;
+#'   * `date_rupture`, `date_avant_rupture`, `duree_rupture_jours`,
+#'     `ratio_rupture_db` : la plus forte baisse entre les `xb_rupture` images
+#'     d'avant et d'après (`NA` avec une autre `regle_date`) ;
 #'   * `parametres` : l'objet `parametres` validé.
 #'
 #'   Les matrices gardent les noms des deux premières dimensions de `serie`.
@@ -289,6 +293,22 @@ rcr_compute <- function(serie, dates, parametres = parametres_sufosat()) {
     k_seuil[cible[nouveau]] <<- k
     invisible()
   }
+  # Règle « rupture » : plus petit rapport moyenne des `xb_rupture` images
+  # suivantes / moyenne des `xb_rupture` précédentes (tronquées aux bords).
+  n_rup <- p$xb_rupture
+  r_rup <- rep(Inf, npix)
+  k_rup <- rep(NA_integer_, npix)
+  marquer_rupture <- function(pix, k, c_k) {
+    cible <- if (is.null(pix)) seq_len(npix) else pix
+    fin <- pmin(k + n_rup, total[cible])
+    somme_fin <- if (pleine) x[cible, fin[1L]] else x[cbind(cible, fin)]
+    nb <- min(k, n_rup)
+    q <- ((somme_fin - c_k) / (fin - k)) / ((c_k - cumul_j(k - nb, pix)) / nb)
+    mieux <- which(!is.na(q) & q < r_rup[cible])
+    r_rup[cible[mieux]] <<- q[mieux]
+    k_rup[cible[mieux]] <<- k
+    invisible()
+  }
   detection <- suivi()
   datation <- if (dater_a_part) suivi() else NULL
   regulier <- TRUE
@@ -303,6 +323,7 @@ rcr_compute <- function(serie, dates, parametres = parametres_sufosat()) {
     }
     # `q` est ici le rapport de datation (xb_date, ou xb s'ils sont égaux).
     marquer_seuil(q, pix, k)
+    if (p$regle_date == "rupture") marquer_rupture(pix, k, c_k)
   })
   marge <- 1 + 1e-6
 
@@ -404,6 +425,19 @@ rcr_compute <- function(serie, dates, parametres = parametres_sufosat()) {
     duree_seuil[sous_seuil] <- dd$duree
   }
 
+  # Date et ratio de la règle « rupture » (NA avec une autre règle).
+  date_rupture <- rep(NA_integer_, npix)
+  date_avant_rupture <- rep(NA_integer_, npix)
+  duree_rupture <- rep(NA_integer_, npix)
+  ratio_rupture <- rep(NA_real_, npix)
+  rompu <- which(!is.na(k_rup))
+  if (length(rompu) > 0L) {
+    dd <- dates_de(rompu, k_rup[rompu])
+    date_rupture[rompu] <- dd$apres
+    date_avant_rupture[rompu] <- dd$avant
+    duree_rupture[rompu] <- dd$duree
+    ratio_rupture[rompu] <- lineaire_vers_db(r_rup[rompu])
+  }
   en_matrice <- function(v) {
     m <- matrix(v, nrow = d[1], ncol = d[2])
     if (!is.null(noms)) dimnames(m) <- noms
@@ -417,6 +451,10 @@ rcr_compute <- function(serie, dates, parametres = parametres_sufosat()) {
     date_seuil = en_matrice(date_seuil),
     date_avant_seuil = en_matrice(date_avant_seuil),
     duree_seuil_jours = en_matrice(duree_seuil),
+    date_rupture = en_matrice(date_rupture),
+    date_avant_rupture = en_matrice(date_avant_rupture),
+    duree_rupture_jours = en_matrice(duree_rupture),
+    ratio_rupture_db = en_matrice(ratio_rupture),
     parametres = p
   )
 }
@@ -440,9 +478,12 @@ rcr_compute <- function(serie, dates, parametres = parametres_sufosat()) {
 #'   la détection ni la segmentation. Les dates dépendent de
 #'   `parametres$regle_date` :
 #'
+#'   * `"rupture"` (défaut) : l'orbite au `ratio_rupture_db` le plus bas donne
+#'     la date ;
+#'
 #'   * `"minimum"` : dates du minimum du ratio de datation de l'orbite retenue
 #'     (règle d'avant la mission 030) ;
-#'   * `"premiere_sous_seuil"` (défaut, règle R2 de la mission 027) : par
+#'   * `"premiere_sous_seuil"` (règle R2 de la mission 027) : par
 #'     pixel, parmi **toutes** les orbites, la première date `d_(i+1)` (la plus
 #'     ancienne) où le ratio de datation est au plus égal à
 #'     `seuil_datation_db`. Une date commune à deux orbites : la première de la
@@ -487,7 +528,10 @@ rcr_combine_orbites <- function(resultats, parametres = parametres_sufosat()) {
   p <- valide_parametres(parametres)
   champs <- c("ratio_min_db", "date_min", "date_avant", "duree_xa_jours", "parametres")
   champs_seuil <- c("date_seuil", "date_avant_seuil", "duree_seuil_jours")
-  champs_requis <- c(champs, if (p$regle_date == "premiere_sous_seuil") champs_seuil)
+  champs_rupture <- c("date_rupture", "date_avant_rupture", "duree_rupture_jours",
+                      "ratio_rupture_db")
+  champs_requis <- c(champs, switch(p$regle_date, premiere_sous_seuil = champs_seuil,
+                                    rupture = champs_rupture))
   if (!is.list(resultats) || inherits(resultats, "parametres_sufosat") ||
       length(resultats) < 1L) {
     stop("`resultats` doit \u00eatre une liste d'au moins un r\u00e9sultat de rcr_compute().", call. = FALSE)
@@ -534,9 +578,26 @@ rcr_combine_orbites <- function(resultats, parametres = parametres_sufosat()) {
       sortie$orbite_date <- orbite
       sortie$date_repli <- array(FALSE, dim = dim(orbite), dimnames = dimnames(orbite))
       if (p$regle_date == "premiere_sous_seuil") sortie <- dater_premiere(sortie, orbite)
+      if (p$regle_date == "rupture") sortie <- dater_rupture(sortie, orbite)
       sortie
     }
   )
+  # Règle « rupture » : l'orbite à la plus forte baisse durable donne la date.
+  dater_rupture <- function(sortie, orbite) {
+    bas <- array(Inf, dim = dim(orbite))
+    for (j in seq_along(resultats)) {
+      r <- resultats[[j]]
+      # Seuls les pixels détectables (avec un ratio) sont datés.
+      mieux <- !is.na(r$ratio_rupture_db) & !is.na(sortie$ratio_min_db) &
+        r$ratio_rupture_db < bas
+      bas[mieux] <- r$ratio_rupture_db[mieux]
+      sortie$date_min[mieux] <- r$date_rupture[mieux]
+      sortie$date_avant[mieux] <- r$date_avant_rupture[mieux]
+      sortie$duree_xa_jours[mieux] <- r$duree_rupture_jours[mieux]
+      sortie$orbite_date[mieux] <- etiquettes[j]
+    }
+    sortie
+  }
   # Règle R2 : première date sous le seuil, toutes orbites, repli sur le minimum.
   dater_premiere <- function(sortie, orbite) {
     t_date <- array(NA_integer_, dim = dim(orbite), dimnames = dimnames(orbite))

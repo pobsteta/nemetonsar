@@ -10,7 +10,10 @@ parametres_sufosat(
   xa = 3L,
   xb = Inf,
   xb_date = 5L,
-  regle_date = "premiere_sous_seuil",
+  regle_date = "rupture",
+  xb_rupture = 30L,
+  date_objet = "annee_majoritaire",
+  part_date_sure = 0.8,
   seuil_datation_db = NULL,
   facteur_seuil = 1.15,
   ts_db = -4.5,
@@ -56,7 +59,13 @@ Avec \code{xb_date = xb}, la date est celle du ratio de détection (comportement
 d'avant la mission 010 si \code{xb = xb_date = Inf}).}
 
 \item{regle_date}{Règle qui donne la date de coupe d'un pixel détecté :
-\code{"premiere_sous_seuil"} (défaut) ou \code{"minimum"}. Avec
+\code{"rupture"} (défaut), \code{"premiere_sous_seuil"} ou \code{"minimum"}. Avec
+\code{"rupture"} (mission 427), la date est celle de la plus forte baisse
+\strong{qui tient} : par orbite, le minimum du ratio entre la moyenne des
+\code{xb_rupture} images suivant la date et celle des \code{xb_rupture} images qui la
+précèdent ; l'orbite au ratio le plus bas donne la date. Sans seuil. Voir
+\code{docs/analyses/dates-pluriannuelles.md}. \strong{Provisoire, non sourcé} (absent
+de M24 et B18). Avec
 \code{"premiere_sous_seuil"} (règle R2 de \code{docs/analyses/regles-de-date.md},
 mission 027), la date est la \strong{première date} où l'une quelconque des
 orbites a un ratio de datation (calculé avec \code{xb_date}) au plus égal à
@@ -65,8 +74,22 @@ garde la date de la règle \code{"minimum"} (repli). Avec \code{"minimum"} (règ
 d'avant la mission 030, R0), la date est celle du minimum du ratio de
 datation de la seule orbite retenue par la détection. La règle ne change
 ni le ratio de détection ni les pixels détectés. Défaut décidé par Pascal
-le 2026-11-24 ; \strong{provisoire, gèle au jalon 2} (choix du package, non
-précisé dans M24 : « la date correspondant au RCR le plus bas »).}
+le 2026-11-24 comme défaut d'alors ; remplacée par \code{"rupture"} parce qu'elle
+date la première baisse passagère d'une longue série.}
+
+\item{xb_rupture}{Nombre d'images de chaque côté de la date pour la règle
+\code{"rupture"} (moins aux bords de la série, jamais moins de \code{xa} après).
+Entier au moins égal à \code{xa}. Défaut 30 (environ un an à 12 jours),
+\strong{provisoire, non sourcé} (simulation).}
+
+\item{date_objet}{Règle de la date d'un objet (\code{date_mediane}) :
+\code{"annee_majoritaire"} (défaut), médiane des seuls pixels de l'année la plus
+représentée (à égalité, la plus ancienne) ; \code{"mediane"}, médiane de tous
+les pixels datés (règle d'avant la mission 427).}
+
+\item{part_date_sure}{La date d'un objet est dite peu sûre (\code{date_peu_sure})
+quand la part de ses pixels datés à 365 jours au plus de \code{date_mediane} est
+sous ce seuil, entre 0 et 1. Défaut 0,8, \strong{provisoire, non sourcé}.}
 
 \item{seuil_datation_db}{Seuil du ratio de datation, en dB (strictement
 négatif), pour la règle \code{"premiere_sous_seuil"}. \code{NULL} (défaut) : le seuil

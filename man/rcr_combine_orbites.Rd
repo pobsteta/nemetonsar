@@ -45,9 +45,11 @@ l'orbite au ratio de détection le plus bas : la règle de date ne change ni
 la détection ni la segmentation. Les dates dépendent de
 \code{parametres$regle_date} :
 \itemize{
+\item \code{"rupture"} (défaut) : l'orbite au \code{ratio_rupture_db} le plus bas donne
+la date ;
 \item \code{"minimum"} : dates du minimum du ratio de datation de l'orbite retenue
 (règle d'avant la mission 030) ;
-\item \code{"premiere_sous_seuil"} (défaut, règle R2 de la mission 027) : par
+\item \code{"premiere_sous_seuil"} (règle R2 de la mission 027) : par
 pixel, parmi \strong{toutes} les orbites, la première date \code{d_(i+1)} (la plus
 ancienne) où le ratio de datation est au plus égal à
 \code{seuil_datation_db}. Une date commune à deux orbites : la première de la
