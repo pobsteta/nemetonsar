@@ -167,7 +167,7 @@ test_that("l'affichage montre les valeurs du brief et les seuils effectifs", {
 
 test_that("mission 030 : règle de date et seuil de datation", {
   p <- parametres_sufosat()
-  expect_identical(p$regle_date, "premiere_sous_seuil")
+  expect_identical(p$regle_date, "rupture")
   # défaut : le seuil de détection effectif (tp x facteur), -3,45 dB
   expect_identical(p$seuil_datation_db, seuils_db(p)[["tp"]])
   expect_equal(p$seuil_datation_db, -3.45)
@@ -183,7 +183,7 @@ test_that("mission 030 : règle de date et seuil de datation", {
   expect_equal(lineaire_vers_db(db_vers_lineaire(p$seuil_datation_db)), p$seuil_datation_db)
   # impression
   sortie <- capture.output(print(p))
-  expect_true(any(grepl("regle_date          : premiere_sous_seuil", sortie, fixed = TRUE)))
+  expect_true(any(grepl("regle_date          : rupture", sortie, fixed = TRUE)))
   expect_true(any(grepl("seuil_datation_db   : -3.45 dB", sortie, fixed = TRUE)))
 })
 

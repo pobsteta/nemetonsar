@@ -303,7 +303,8 @@ test_that("sans rcr, les colonnes de date et de ratio valent NA", {
   det[1:2, 1:5] <- TRUE
   tb <- postprocess(det)$table
   expect_named(tb, c("identifiant", "nb_pixels", "surface_ha", "nb_pixels_dates",
-                     "date_mediane", "date_mediane_date", "ratio_moyen_db"))
+                     "date_mediane", "date_mediane_date", "ratio_moyen_db",
+                     "part_date_proche", "date_peu_sure"))
   expect_true(is.na(tb$date_mediane))
   expect_true(is.na(tb$ratio_moyen_db))
   expect_s3_class(tb$date_mediane_date, "Date")

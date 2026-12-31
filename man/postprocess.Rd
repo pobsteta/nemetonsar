@@ -107,7 +107,8 @@ l'orchestrateur du 2026-11-22), gèle au jalon 2.}
 \item \code{nb_pixels}, \code{surface_ha} (\code{nb_pixels * resolution_m^2 / 10000}) ;
 \item \code{nb_pixels_dates} : nombre de pixels de l'objet, détectés avant la
 fermeture, qui ont une date (\code{date_min} non \code{NA}) ;
-\item \code{date_mediane} : médiane des dates \code{date_min} de ces pixels, en entier
+\item \code{date_mediane} : la date retenue de l'objet. Avec \code{date_objet = "annee_majoritaire"} (défaut), médiane des \code{date_min} des seuls pixels
+de l'année la plus représentée ; avec \code{"mediane"}, de tous. En entier
 \code{YYDDD} (voir \code{\link[=date_vers_yyddd]{date_vers_yyddd()}}), et \code{date_mediane_date}, la même en
 \code{Date}. Pour un nombre pair de dates, c'est la \strong{médiane basse} (la
 plus ancienne des deux dates du milieu), pour que la date rendue soit
@@ -118,10 +119,14 @@ une date d'acquisition réelle et non un jour intermédiaire.
 détectés avant la fermeture, qui ont un ratio, comme le ratio lui-même est un rapport de moyennes
 linéaires (voir \code{\link[=seuils_db]{seuils_db()}}). \strong{Provisoire, non sourcé, gèle au
 jalon 2.}
+\item \code{part_date_proche} : part des pixels datés de l'objet dont la date est à
+365 jours au plus de \code{date_mediane} (de 0 à 1) ;
+\item \code{date_peu_sure} : \code{TRUE} si \code{part_date_proche < part_date_sure}.
 }
 
 Sans \code{rcr}, les colonnes \code{nb_pixels_dates}, \code{date_mediane},
-\code{date_mediane_date} et \code{ratio_moyen_db} valent \code{NA}.
+\code{date_mediane_date}, \code{ratio_moyen_db}, \code{part_date_proche} et
+\code{date_peu_sure} valent \code{NA}.
 }
 
 \examples{

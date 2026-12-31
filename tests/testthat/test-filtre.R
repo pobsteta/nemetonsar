@@ -244,8 +244,16 @@ test_that("signe : rcr_compute() sur la série filtrée retrouve mieux la date d
   cible <- date_vers_yyddd(dates[k])
   exacte_brute <- mean(rb$date_min[dedans, dedans] == cible)
   exacte_filtree <- mean(rf$date_min[dedans, dedans] == cible)
-  # La date exacte est retrouvée nettement plus souvent après filtre
-  expect_gt(exacte_filtree, 1.5 * exacte_brute)
+  # Règle « premiere_sous_seuil » (date au minimum du ratio de datation) : la
+  # date exacte est retrouvée nettement plus souvent après filtre
+  ancienne <- parametres_sufosat(regle_date = "premiere_sous_seuil")
+  part_exacte <- function(serie) {
+    mean(rcr_compute(serie, dates, ancienne)$date_min[dedans, dedans] == cible)
+  }
+  expect_gt(part_exacte(filtree), 1.5 * part_exacte(brute))
+  # Défaut « rupture » : la série brute date déjà bien, le filtre fait mieux
+  expect_gte(exacte_filtree, 0.95)
+  expect_gt(exacte_filtree, exacte_brute)
   # Les fausses alertes de la série brute (minima de speckle sous ts) disparaissent
   expect_gt(mean(rb$ratio_min_db[hors] < ts), 0.005)
   expect_identical(sum(rf$ratio_min_db[hors] < ts), 0L)

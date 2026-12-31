@@ -268,7 +268,8 @@
 #' @return (invisible) Une liste : `fichiers` (chemins écrits, nommés),
 #'   `objets` (table des objets gardés : `identifiant`, `nb_pixels`,
 #'   `surface_ha`, `nb_pixels_dates`, `date_mediane` en `YYDDD`,
-#'   `date_mediane_date`, `ratio_moyen_db`, et `part_brulee` si `effis` est
+#'   `date_mediane_date`, `ratio_moyen_db`, `part_date_proche`,
+#'   `date_peu_sure` (voir [postprocess()]), et `part_brulee` si `effis` est
 #'   donné), `tuiles` (une ligne par tuile : images, orbites, objets par
 #'   étape, nombre de bandes `nb_bandes`, disque maximal des images d'une
 #'   bande `disque_images_mo` et disque maximal de tous les fichiers
@@ -1247,7 +1248,7 @@ run_assembler <- function(resultats, prep, dossier, p, lignes_par_bloc, periode,
   }
   et <- reetiqueter_objets(terra::rast(tmp[["presence"]]), terra::rast(tmp[["dates"]]),
                            terra::rast(tmp[["ratio"]]), p$connexite, r, tmp[["objets"]],
-                           lignes_par_bloc, dossier)
+                           lignes_par_bloc, dossier, p)
   list(modele = modele, fichiers_tmp = tmp[gardes], table = et$table)
 }
 
@@ -1257,7 +1258,7 @@ run_assembler <- function(resultats, prep, dossier, p, lignes_par_bloc, periode,
 # postprocess() (dates et ratios des pixels qui en ont). Écrit les
 # identifiants dans `fichier`.
 reetiqueter_objets <- function(presence, dates, ratio, connexite, resolution_m, fichier,
-                               lignes_par_bloc, dossier) {
+                               lignes_par_bloc, dossier, p) {
   nl <- terra::nrow(presence)
   nc <- terra::ncol(presence)
   if (is.null(lignes_par_bloc)) {
@@ -1296,7 +1297,7 @@ reetiqueter_objets <- function(presence, dates, ratio, connexite, resolution_m, 
   racines <- unique(racine[order(ob$premiere)])
   identifiant <- match(racine, racines)
   k <- length(racines)
-  table <- table_objets_blocs(identifiant, k, ob$taille, resolution_m^2, paires, somme_lin)
+  table <- table_objets_blocs(identifiant, k, ob$taille, resolution_m^2, paires, somme_lin, p)
   r_lab <- terra::rast(tmp_lab)
   ecr2 <- ecrivain(modele, fichier, "INT4S")
   terra::readStart(r_lab)
@@ -1315,7 +1316,8 @@ reetiqueter_objets <- function(presence, dates, ratio, connexite, resolution_m, 
 # Masque feu sur les objets assemblés, avec l'appariement des années : un
 # objet de l'année A est rapproché des surfaces brûlées des années A et A-1.
 run_feu <- function(fichier_objets, table, effis, effis_annee, p) {
-  r_id <- terra::rast(fichier_objets)
+  # rast() d'un SpatRaster n'en rend que la grille, sans les valeurs.
+  r_id <- if (is.character(fichier_objets)) terra::rast(fichier_objets) else fichier_objets
   names(r_id) <- "identifiant"
   poly <- terra::as.polygons(r_id, dissolve = TRUE, values = TRUE, na.rm = TRUE)
   annee_objet <- 2000L + table$date_mediane[match(poly$identifiant, table$identifiant)] %/% 1000L
@@ -1467,3 +1469,57 @@ attribution_methode <- paste0(
   "M\u00e9thode : Mermoz et al. (2024), IEEE JSTARS 17, 13743-13764, doi:10.1109/JSTARS.2024.3429012 ; ",
   "Bouvet et al. (2018), Remote Sensing 10(8), 1250, doi:10.3390/rs10081250."
 )
+
+#' Objets d'une carte déjà calculée à retirer pour cause de feu
+#'
+#' Applique la règle du feu de [nemetonsar_run()] à une carte sur disque, sans
+#' recalcul : un objet est à retirer si la part de sa surface brûlée, l'année
+#' de sa date retenue ou l'année précédente, atteint `seuil_feu`. La date
+#' retenue est recalculée depuis `dates` avec la règle `date_objet` de
+#' `parametres` (les dates des pixels, elles, sont celles de la carte).
+#'
+#' Une campagne d'hiver est coupée en deux par l'année civile : une vraie coupe
+#' de l'hiver précédant un feu, à dates de pixels étalées, peut être retirée si
+#' l'année du feu est la plus représentée dans l'objet.
+#'
+#' @param dates Carte des dates en `YYDDD` (`dates.tif`) : chemin ou
+#'   `SpatRaster`.
+#' @param objets Carte des identifiants d'objets (`objets.tif`), même grille.
+#' @param effis Surfaces brûlées : chemin d'un fichier vecteur ou `SpatVector`
+#'   de polygones.
+#' @param effis_annee Nom de la colonne d'année de `effis`.
+#' @param parametres Réglages ([parametres_sufosat()]).
+#'
+#' @return `data.frame`, une ligne par objet de la carte : `identifiant`,
+#'   `surface_brulee_ha`, `part_brulee`, `retire` (`TRUE` : objet à retirer),
+#'   `annee_objet`.
+#'
+#' @examples
+#' \dontrun{
+#' feu <- objets_brules("carte/dates.tif", "carte/objets.tif", "effis.gpkg")
+#' feu$identifiant[feu$retire]
+#' }
+#' @export
+objets_brules <- function(dates, objets, effis, effis_annee = "annee",
+                          parametres = parametres_sufosat()) {
+  p <- valide_parametres(parametres)
+  if (is.character(dates)) dates <- terra::rast(dates)
+  if (is.character(objets)) objets <- terra::rast(objets)
+  if (is.character(effis)) effis <- terra::vect(effis)
+  effis <- valide_effis(effis, effis_annee)
+  if (!terra::compareGeom(dates, objets, stopOnError = FALSE)) {
+    stop("`dates` et `objets` doivent \u00eatre sur la m\u00eame grille.", call. = FALSE)
+  }
+  o <- terra::values(objets, mat = FALSE)
+  d <- terra::values(dates, mat = FALSE)
+  id <- sort(unique(o[!is.na(o)]))
+  if (length(id) == 0L) {
+    return(data.frame(identifiant = integer(0), surface_brulee_ha = numeric(0),
+                      part_brulee = numeric(0), retire = logical(0),
+                      annee_objet = numeric(0)))
+  }
+  a <- !is.na(o) & !is.na(d)
+  res <- resumer_dates(match(o[a], id), as.integer(d[a]), rep(1L, sum(a)), length(id), p)
+  run_feu(objets, data.frame(identifiant = id, date_mediane = res$date_mediane),
+          effis, effis_annee, p)
+}

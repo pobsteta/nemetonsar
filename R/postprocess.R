@@ -57,7 +57,9 @@
 #'   * `nb_pixels`, `surface_ha` (`nb_pixels * resolution_m^2 / 10000`) ;
 #'   * `nb_pixels_dates` : nombre de pixels de l'objet, détectés avant la
 #'     fermeture, qui ont une date (`date_min` non `NA`) ;
-#'   * `date_mediane` : médiane des dates `date_min` de ces pixels, en entier
+#'   * `date_mediane` : la date retenue de l'objet. Avec `date_objet =
+#'     "annee_majoritaire"` (défaut), médiane des `date_min` des seuls pixels
+#'     de l'année la plus représentée ; avec `"mediane"`, de tous. En entier
 #'     `YYDDD` (voir [date_vers_yyddd()]), et `date_mediane_date`, la même en
 #'     `Date`. Pour un nombre pair de dates, c'est la **médiane basse** (la
 #'     plus ancienne des deux dates du milieu), pour que la date rendue soit
@@ -69,8 +71,13 @@
 #'     linéaires (voir [seuils_db()]). **Provisoire, non sourcé, gèle au
 #'     jalon 2.**
 #'
+#'   * `part_date_proche` : part des pixels datés de l'objet dont la date est à
+#'     365 jours au plus de `date_mediane` (de 0 à 1) ;
+#'   * `date_peu_sure` : `TRUE` si `part_date_proche < part_date_sure`.
+#'
 #'   Sans `rcr`, les colonnes `nb_pixels_dates`, `date_mediane`,
-#'   `date_mediane_date` et `ratio_moyen_db` valent `NA`.
+#'   `date_mediane_date`, `ratio_moyen_db`, `part_date_proche` et
+#'   `date_peu_sure` valent `NA`.
 #'
 #' @param segmentation Le résultat (une liste) de [rcr_segment()], dont
 #'   l'élément `detection` est pris, ou directement une matrice logique
@@ -179,18 +186,18 @@ postprocess <- function(segmentation, rcr = NULL,
     detection = forme(detection),
     objet = forme(objet),
     table = table_objets(objet, avant_fermeture, length(racines), surface_pixel_m2,
-                         ratio, date_min),
+                         ratio, date_min, p),
     parametres = p,
     resolution_m = resolution_m
   )
 }
 
 # Table des objets (voir la section « Table des objets » de postprocess()).
-table_objets <- function(objet, avant, k, surface_pixel_m2, ratio, date_min) {
+table_objets <- function(objet, avant, k, surface_pixel_m2, ratio, date_min, p) {
   id <- seq_len(k)
   nb <- tabulate(objet[!is.na(objet)], nbins = k)
   nb_dates <- rep(NA_integer_, k)
-  mediane <- rep(NA_integer_, k)
+  dt <- resumer_dates(integer(0), integer(0), integer(0), k, p)
   ratio_moyen <- rep(NA_real_, k)
   if (!is.null(ratio) && k > 0L) {
     # Date et ratio : seuls les pixels détectés avant la fermeture.
@@ -199,15 +206,7 @@ table_objets <- function(objet, avant, k, surface_pixel_m2, ratio, date_min) {
     d <- as.integer(date_min[dans])
     a_date <- !is.na(d)
     nb_dates <- tabulate(o[a_date], nbins = k)
-    # Médiane basse des dates, par objet : jours depuis l'origine, triés.
-    jours <- as.numeric(yyddd_vers_date(d[a_date]))
-    par_objet <- split(jours, factor(o[a_date], levels = id))
-    med <- vapply(par_objet, function(j) {
-      if (length(j) == 0L) return(NA_real_)
-      sort(j)[(length(j) + 1L) %/% 2L]
-    }, numeric(1))
-    a_med <- !is.na(med)
-    mediane[a_med] <- date_vers_yyddd(as.Date(med[a_med], origin = "1970-01-01"))
+    dt <- resumer_dates(o[a_date], d[a_date], rep(1L, sum(a_date)), k, p)
     # Moyenne des ratios linéaires, rendue en dB.
     r <- ratio[dans]
     a_ratio <- !is.na(r)
@@ -220,10 +219,52 @@ table_objets <- function(objet, avant, k, surface_pixel_m2, ratio, date_min) {
     nb_pixels = nb,
     surface_ha = nb * surface_pixel_m2 / 1e4,
     nb_pixels_dates = nb_dates,
-    date_mediane = mediane,
-    date_mediane_date = yyddd_vers_date(mediane),
-    ratio_moyen_db = ratio_moyen
+    date_mediane = dt$date_mediane,
+    date_mediane_date = yyddd_vers_date(dt$date_mediane),
+    ratio_moyen_db = ratio_moyen,
+    part_date_proche = dt$part_date_proche,
+    date_peu_sure = dt$part_date_proche < p$part_date_sure
   )
+}
+
+# Date de chaque objet 1..k depuis les couples (objet, date YYDDD, nombre de
+# pixels) : médiane basse (date_objet = "mediane"), ou médiane basse des seuls
+# pixels de l'année la plus représentée (à égalité, la plus ancienne) ; et part
+# des pixels datés à 365 jours au plus de cette date.
+resumer_dates <- function(obj, d, n, k, p) {
+  mediane <- rep(NA_integer_, k)
+  part <- rep(NA_real_, k)
+  if (length(obj) > 0L) {
+    o <- order(obj, d)
+    obj <- obj[o]
+    d <- d[o]
+    n <- as.numeric(n[o])
+    pris <- seq_along(d)
+    if (p$date_objet == "annee_majoritaire") {
+      cle <- obj * 100 + d %/% 1000L
+      total <- rowsum(n, cle)
+      ob <- as.numeric(rownames(total)) %/% 100
+      ordre <- order(ob, -total[, 1L], as.numeric(rownames(total)))
+      majoritaires <- as.numeric(rownames(total))[ordre][!duplicated(ob[ordre])]
+      pris <- which(cle %in% majoritaires)
+    }
+    nb <- rowsum(n[pris], obj[pris])
+    rang <- numeric(k)
+    rang[as.integer(rownames(nb))] <- (nb[, 1L] + 1) %/% 2
+    cum <- cumsum(n[pris])
+    debut <- !duplicated(obj[pris])
+    avant <- c(0, cum)[which(debut)][cumsum(debut)]
+    atteint <- which(cum - avant >= rang[obj[pris]])
+    premiere <- pris[atteint[!duplicated(obj[pris][atteint])]]
+    mediane[obj[premiere]] <- d[premiere]
+    jour <- as.numeric(yyddd_vers_date(d))
+    centre <- rep(NA_real_, k)
+    centre[obj[premiere]] <- jour[premiere]
+    proche <- rowsum(n * (abs(jour - centre[obj]) <= 365), obj)
+    tout <- rowsum(n, obj)
+    part[as.integer(rownames(tout))] <- proche[, 1L] / tout[, 1L]
+  }
+  list(date_mediane = mediane, part_date_proche = part)
 }
 
 # Fermeture d'une matrice logique par un carré de côté k (impair) :
