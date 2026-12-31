@@ -15,7 +15,7 @@ seule orbite relative.}
 longueur \code{dim(serie)[3]} : la date d'acquisition de chaque image.}
 
 \item{parametres}{Un objet créé par \code{\link[=parametres_sufosat]{parametres_sufosat()}} ; seuls \code{xa},
-\code{xb}, \code{xb_date}, \code{seuil_datation_db}, \code{xb_rupture} et \code{annee_noyau}
+\code{xb}, \code{xb_date}, \code{seuil_datation_db}, \code{jours_rupture} et \code{annee_noyau}
 servent ici.}
 }
 \value{
@@ -33,9 +33,12 @@ avant la chute, au même minimum ;
 dernière image de la fenêtre \code{Ma}, au même minimum ;
 \item \code{date_seuil}, \code{date_avant_seuil}, \code{duree_seuil_jours} : comme \code{date_min},
 \code{date_avant} et \code{duree_xa_jours}, mais à la première date où le ratio de
-datation est au plus égal à \code{seuil_datation_db} (\code{NA} si aucune) ;
+datation est au plus égal à \code{seuil_datation_db} (\code{NA} si aucune, ou avec
+une autre \code{regle_date}) ;
+\item avec \code{regle_date = "rupture"} (défaut), \code{xb_date} ne sert pas :
+\code{date_min}, \code{date_avant} et \code{duree_xa_jours} sont celles de la rupture ;
 \item \code{date_rupture}, \code{date_avant_rupture}, \code{duree_rupture_jours},
-\code{ratio_rupture_db} : la plus forte baisse entre les \code{xb_rupture} images
+\code{ratio_rupture_db} : la plus forte baisse entre les \code{jours_rupture} jours
 d'avant et d'après (\code{NA} avec une autre \code{regle_date}) ;
 \item \code{parametres} : l'objet \code{parametres} validé.
 }

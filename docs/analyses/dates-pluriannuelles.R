@@ -9,7 +9,8 @@ CAS <- list(base = list(), repousse_forte = list(repousse = 1.2),
             secheresses = list(long = 2L), signal_faible = list(chute = c(2.8, 4), bruit = 1.5),
             tout = list(repousse = 1.2, long = 2L, chute = c(2.8, 4), bruit = 1.5))
 simuler <- function(annees, norb, npix = 60L, repousse = 0.25, long = 0L,
-                    chute = c(3.5, 6), bruit = 1.1) {
+                    chute = c(3.5, 6), bruit = 1.1, saison = 0, six = 0,
+                    deux = 0) {
   t0 <- as.Date("2018-01-01"); fin <- as.Date(sprintf("%d-12-31", 2018 + annees))
   coupe <- sample(seq(as.Date("2019-03-01"), fin - 90, by = 1), 1)
   chute <- runif(1, chute[1], chute[2])           # dB, propre à l'objet
@@ -23,13 +24,18 @@ simuler <- function(annees, norb, npix = 60L, repousse = 0.25, long = 0L,
   chute_pix <- chute + rnorm(npix, 0, 0.8)
   lapply(seq_len(norb), function(o) {
     d <- seq(t0 + (o - 1) * floor(12 / norb), fin, by = 12)
+    # pas de 6 jours les `six` derniers jours
+    if (six > 0) d <- sort(c(d, d[d > fin - six & d + 6 <= fin] + 6))
     commun <- rnorm(length(d), 0, 0.6)
     for (i in seq_len(nc)) {
       dans <- d >= c0[i] & d < c0[i] + duree[i]
       commun[dans] <- commun[dans] - prof[i]
     }
+    commun <- commun + saison * cos(2 * pi * (as.numeric(format(d, "%j")) - 20) / 365)
     age <- pmax(as.numeric(d - coupe) / 365.25, 0)
-    s <- -outer(chute_pix, as.numeric(d >= coupe)) +
+    marche <- if (deux > 0) (as.numeric(d >= coupe) + as.numeric(d >= coupe + deux)) / 2
+              else as.numeric(d >= coupe)
+    s <- -outer(chute_pix, marche) +
       rep(1, npix) %o% (commun + pmin(repousse * age, chute)) +  # repousse (dB par an)
       matrix(rnorm(npix * length(d), 0, bruit), npix)
     list(d = d, x = lin(-13 + s))
@@ -166,3 +172,38 @@ for (n in unique(tout$regle)) {
   cat(n, ": objets justes (+-182 j) par classe de part :",
       paste(levels(k), round(100 * tapply(t1$juste, k, mean)), table(k), collapse = " | "), "\n")
 }
+
+# Le code du paquet (fenêtre en jours) : saison, passage à 6 jours, deux passes.
+pkgload::load_all(".", quiet = TRUE)
+CAS2 <- list(base = list(), saison = list(saison = 1),
+             saison_6j = list(saison = 1, six = 182),
+             deux_passes = list(saison = 1, six = 182, deux = 270))
+essai <- function(annees, norb, cas, nobj) do.call(rbind, lapply(seq_len(nobj), function(i) {
+  s <- do.call(simuler, c(list(annees, norb, npix = 40L), cas))
+  do.call(rbind, lapply(c("premiere_sous_seuil", "rupture"), function(regle) {
+    p <- parametres_sufosat(regle_date = regle)
+    r <- rcr_combine_orbites(lapply(s$orb, function(o)
+      rcr_compute(array(o$x, c(nrow(o$x), 1L, ncol(o$x))), o$d, p)), p)
+    d <- as.numeric(yyddd_vers_date(r$date_min[which(r$ratio_min_db <= SEUIL)]))
+    c1 <- as.numeric(s$coupe); oa <- mode_an(d)
+    data.frame(regle = regle, pix_an = mean(an(d) == an(c1)),
+               premiere = mean(abs(d - c1) <= 60), seconde = mean(abs(d - c1 - 270) <= 60),
+               obj_an = an(oa) == an(c1), part = mean(abs(d - oa) <= 365),
+               juste = abs(oa - c1) <= 182)
+  }))
+}))
+set.seed(4271)
+t2 <- NULL
+for (cas in names(CAS2)) for (annees in c(2, 4, 8)) for (norb in 2:3) {
+  r <- essai(annees, norb, CAS2[[cas]], as.integer(Sys.getenv("NOBJ2", "12")))
+  r$cas <- cas; r$annees <- annees
+  t2 <- rbind(t2, r)
+}
+for (x in c("pix_an", "premiere", "seconde", "obj_an")) {
+  cat("\n", x, " (%)\n", sep = "")
+  print(round(100 * tapply(t2[[x]], list(t2$regle, paste(t2$cas, t2$annees)), mean)))
+}
+t3 <- t2[t2$regle == "rupture", ]
+k <- cut(t3$part, c(-1, .66, .8, 1))
+cat("rupture, objets justes par classe de part :",
+    paste(levels(k), round(100 * tapply(t3$juste, k, mean)), table(k), collapse = " | "), "\n")

@@ -39,21 +39,44 @@ nombre d'orbites joue moins que la longueur.
 
 ## Choix
 
-**`rupture`** : par orbite, minimum du ratio entre la moyenne des `xb_rupture = 30` images
-suivantes et celle des 30 précédentes ; l'orbite au ratio le plus bas donne la date. Aucun
-seuil. La marche ajustée fait aussi bien sur la base, moins bien quand tout est réuni. Le
-calcul par année n'a pas été essayé : il demande de recouper la détection, que la mission
-garde inchangée. Limite : avec une baisse faible et une série courte, `rupture` date moins
-bien à 60 jours près (64 %) que la marche (73 %).
+**`rupture`** : par orbite, minimum du ratio entre la moyenne des images des
+`jours_rupture = 365` jours suivant la date et celle des 365 jours précédents (au moins `xa`
+images de chaque côté) ; l'orbite au ratio le plus bas donne la date. Aucun seuil. Les tableaux
+ci-dessus ont été mesurés avec une fenêtre de 30 images, abandonnée : au pas de 6 jours
+(Sentinel-1C et 1D), 30 images ne couvrent que six mois, et la saison fait une fausse baisse à la
+fin de la série. La marche ajustée faisait aussi bien sur la base, moins bien quand tout est
+réuni. Le calcul par année n'a pas été essayé : il demande de recouper la détection, que la
+mission garde inchangée.
 
-La détection, `ratio.tif` et les réglages de détection ne changent pas. La **carte finale**
-peut changer : les objets gardés dépendent de leur date (période demandée, passe 2019).
-`regle_date = "premiere_sous_seuil"` et `date_objet = "mediane"` redonnent l'ancien calcul.
+La détection, `ratio.tif` et les réglages de détection ne changent pas. La **carte finale** peut
+changer : les objets gardés dépendent de leur date (période demandée, passe 2019), et le masque
+des pixels datés de 2019 retirés de la forêt aussi. `regle_date = "premiere_sous_seuil"` et
+`date_objet = "mediane"` redonnent l'ancien calcul.
+
+## Fenêtre en jours : saison, pas de 6 jours, deux passes
+
+Mesuré avec `rcr_compute()` du paquet ; saison de ±1 dB, 6 jours sur les six derniers mois, deux
+passes : la moitié de la baisse, puis le reste 270 jours après. 2 et 3 orbites. Pour chaque case :
+2 / 4 / 8 années.
+
+| Cas | Pixels, bonne année : ancienne règle | `rupture` | Objets, bonne année : ancienne | `rupture` |
+|---|---|---|---|---|
+| base | 93 / 84 / 48 | 100 / 97 / 99 | 100 / 92 / 54 | 100 / 100 / 100 |
+| saison | 85 / 75 / 58 | 99 / 97 / 98 | 92 / 79 / 67 | 100 / 96 / 100 |
+| saison et 6 jours | 83 / 71 / 54 | 95 / 100 / 100 | 79 / 83 / 62 | 96 / 100 / 100 |
+| deux passes (saison, 6 jours) | 80 / 49 / 37 | 81 / 62 / 60 | 92 / 54 / 46 | 83 / 58 / 71 |
+
+## Limites
+
+- **Coupe en deux passes** : sous `rupture`, les pixels datés à 60 jours près de la première
+  passe sont 51 / 28 / 23 %, de la seconde 29 / 46 / 38 %. La coupe est souvent datée de la seconde.
+- **Fin de série** : près de la fin, le côté « après » est court et ne couvre pas toutes les
+  saisons ; des dates y restent attirées, même avec la fenêtre en jours.
+- **`date_peu_sure = FALSE` ne garantit pas la date** : des pixels peuvent se tromper ensemble.
 
 ## Date peu sûre
 
-`part_date_proche` : part des pixels datés de l'objet à 365 jours au plus de `date_mediane`.
-Sous `rupture`, les objets à plus de 0,8 sont datés à ±182 jours dans 100 % des cas simulés
-(661 objets), ceux de 0,66 à 0,8 dans 100 % (7), ceux de 0,5 à 0,66 dans 43 % (7). Le seuil
-`part_date_sure = 0.8` est **provisoire, non sourcé** : les classes basses sont trop petites
-pour le fixer. Une part haute ne prouve pas la date : des pixels peuvent se tromper ensemble.
+`part_date_proche` : part des pixels datés de l'objet à 365 jours au plus de `date_mediane`. Sur
+les cas ci-dessus sous `rupture`, 90 % des objets à plus de 0,8 sont datés à ±182 jours (287
+objets) : une part haute laisse un objet sur dix faux. Les classes basses sont presque vides. Le
+seuil `part_date_sure = 0.8` est **provisoire, non sourcé**.

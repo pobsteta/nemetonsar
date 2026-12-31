@@ -41,6 +41,9 @@ rcr_naif <- function(serie, dates, xa, xb, annee_noyau = 2018L, xb_date = xb) {
   list(ratio_min_db = ratio, date_min = apres, date_avant = avant, duree_xa_jours = duree)
 }
 
+# Tests écrits pour les dates par ratio de datation et par seuil (avant « rupture »).
+r2 <- function(...) parametres_sufosat(regle_date = "premiere_sous_seuil", ...)
+
 test_that("une chute de 6 dB est retrouvée à la date injectée", {
   dates <- dates_12(20)
   serie <- array(niveau, dim = c(3, 4, 20))
@@ -107,7 +110,7 @@ test_that("la version vectorisée égale la définition pixel par pixel", {
   serie[1, 2, 4:nt] <- NA # trop peu d'images valides
   for (xa in c(1L, 3L)) for (xb in c(Inf, 1, 4)) for (xb_date in c(Inf, 2, 5)) {
     for (an in c(2018L, 2017L)) {
-      p <- parametres_sufosat(xa = xa, xb = xb, xb_date = xb_date, annee_noyau = an)
+      p <- r2(xa = xa, xb = xb, xb_date = xb_date, annee_noyau = an)
       r <- rcr_compute(serie, dates, p)
       attendu <- rcr_naif(serie, dates, xa, xb, an, xb_date = xb_date)
       expect_equal(r$ratio_min_db, attendu$ratio_min_db)
@@ -144,10 +147,10 @@ test_that("xa compte des images, et sa durée suit les dates réelles", {
   dates <- dates_12(12)
   serie <- array(niveau, dim = c(1, 1, 12))
   serie[1, 1, 7:12] <- niveau * db_vers_lineaire(-6)
-  p <- parametres_sufosat()
+  p <- r2()
   r <- rcr_compute(serie, dates, p)
   expect_identical(r$duree_xa_jours[1, 1], as.integer(xa_en_jours(p, 12)))
-  r1 <- rcr_compute(serie, dates, parametres_sufosat(xa = 1L))
+  r1 <- rcr_compute(serie, dates, r2(xa = 1L))
   expect_identical(r1$duree_xa_jours[1, 1], 12L)
 })
 
@@ -155,12 +158,12 @@ test_that("xa est paramétrable : une baisse brève compte moins avec xa grand",
   dates <- dates_12(15)
   serie <- array(niveau, dim = c(1, 1, 15))
   serie[1, 1, 8] <- niveau * db_vers_lineaire(-6) # une seule image basse
-  r1 <- rcr_compute(serie, dates, parametres_sufosat(xa = 1L))
-  r3 <- rcr_compute(serie, dates, parametres_sufosat(xa = 3L))
+  r1 <- rcr_compute(serie, dates, r2(xa = 1L))
+  r3 <- rcr_compute(serie, dates, r2(xa = 3L))
   expect_equal(r1$ratio_min_db[1, 1], -6)
   attendu3 <- lineaire_vers_db((db_vers_lineaire(-6) + 2) / 3)
   expect_equal(r3$ratio_min_db[1, 1], attendu3)
-  expect_true(r3$ratio_min_db[1, 1] > seuils_db(parametres_sufosat())[["ts"]])
+  expect_true(r3$ratio_min_db[1, 1] > seuils_db(r2())[["ts"]])
 })
 
 test_that("xb est paramétrable : un xb fini change le résultat", {
@@ -168,8 +171,8 @@ test_that("xb est paramétrable : un xb fini change le résultat", {
   dates <- dates_12(18)
   serie <- array(rep(c(1, 0.5, 0.25), each = 6), dim = c(1, 1, 18))
   # xb_date = xb : la date se lit sur le ratio de détection, ce que vérifie ce test
-  p_inf <- parametres_sufosat(xa = 3L, xb = Inf, xb_date = Inf)
-  p_3 <- parametres_sufosat(xa = 3L, xb = 3, xb_date = 3)
+  p_inf <- r2(xa = 3L, xb = Inf, xb_date = Inf)
+  p_3 <- r2(xa = 3L, xb = 3, xb_date = 3)
   r_inf <- rcr_compute(serie, dates, p_inf)
   r_3 <- rcr_compute(serie, dates, p_3)
   # xb = Inf : Mb sur les 12 premières images (6 x 1 + 6 x 0,5) / 12 = 0,75
@@ -182,7 +185,7 @@ test_that("xb est paramétrable : un xb fini change le résultat", {
 })
 
 test_that("une série trop courte ne donne aucun ratio", {
-  p <- parametres_sufosat()
+  p <- r2()
   r <- rcr_compute(array(niveau, dim = c(2, 2, p$xa)), dates_12(p$xa), p)
   expect_true(all(is.na(r$ratio_min_db)))
   expect_true(all(is.na(r$date_min)))
@@ -263,11 +266,11 @@ test_that("deux orbites combinées : le minimum l'emporte avec sa date", {
 })
 
 test_that("combiner des résultats incohérents est refusé", {
-  p <- parametres_sufosat()
+  p <- r2()
   dates <- dates_12(8)
   ra <- rcr_compute(array(niveau, dim = c(2, 2, 8)), dates, p)
   rb <- rcr_compute(array(niveau, dim = c(2, 3, 8)), dates, p)
-  rx <- rcr_compute(array(niveau, dim = c(2, 2, 8)), dates, parametres_sufosat(xb = 4))
+  rx <- rcr_compute(array(niveau, dim = c(2, 2, 8)), dates, r2(xb = 4))
   expect_error(rcr_combine_orbites(list(ra, rb), p), "mes dimensions")
   expect_error(rcr_combine_orbites(list(ra, rx), p), "autres r")
   expect_error(rcr_combine_orbites(list(), p), "au moins un")
@@ -312,7 +315,7 @@ test_that("un faux minimum de speckle en début de série n'apparaît plus", {
   serie <- array(niveau, dim = c(1, 1, length(dates)))
   serie[1, 1, 1] <- niveau * db_vers_lineaire(10) # pic isolé sur la première image
   # avec un début des ratios en 2018, le pic donne un faux minimum de -10 dB
-  r17 <- rcr_compute(serie, dates, parametres_sufosat(annee_noyau = 2017L))
+  r17 <- rcr_compute(serie, dates, r2(annee_noyau = 2017L))
   expect_equal(r17$ratio_min_db[1, 1], -10)
   expect_identical(r17$date_avant[1, 1], date_vers_yyddd(dates[1]))
   # avec le défaut (2019), il disparaît sous les seuils
@@ -328,10 +331,10 @@ marches <- function() array(rep(c(1, 0.5, 0.25), each = 6), dim = c(1, 1, 18))
 test_that("la date suit xb_date, le ratio de détection suit xb", {
   # Niveau 1, puis 0,5, puis 0,25 (6 images chacun).
   dates <- dates_12(18)
-  p <- parametres_sufosat(xb = Inf, xb_date = 3)
+  p <- r2(xb = Inf, xb_date = 3)
   r <- rcr_compute(marches(), dates, p)
   # ratio de détection inchangé : celui de xb = Inf (Mb = 0,75 à la 12e image)
-  r_inf <- rcr_compute(marches(), dates, parametres_sufosat(xb = Inf, xb_date = Inf))
+  r_inf <- rcr_compute(marches(), dates, r2(xb = Inf, xb_date = Inf))
   expect_identical(r$ratio_min_db, r_inf$ratio_min_db)
   expect_equal(r$ratio_min_db[1, 1], lineaire_vers_db(0.25 / 0.75))
   # date : minimum du ratio à xb = 3, première marche (égalité : la plus ancienne)
@@ -346,7 +349,7 @@ test_that("la date suit xb_date, le ratio de détection suit xb", {
 
 test_that("le défaut date avec xb_date = 5 et détecte avec xb = Inf", {
   dates <- dates_12(18)
-  p <- parametres_sufosat()
+  p <- r2()
   expect_identical(p$xb, Inf)
   expect_identical(p$xb_date, 5)
   r <- rcr_compute(marches(), dates, p)
@@ -364,7 +367,7 @@ test_that("xb_date = xb rend les dates du ratio de détection", {
   serie <- array(niveau * db_vers_lineaire(rnorm(3 * 4 * 30, sd = 2)), dim = c(3, 4, 30))
   serie[2, 2, 5] <- NA
   for (xb in c(Inf, 4)) {
-    r <- rcr_compute(serie, dates, parametres_sufosat(xb = xb, xb_date = xb))
+    r <- rcr_compute(serie, dates, r2(xb = xb, xb_date = xb))
     attendu <- rcr_naif(serie, dates, 3L, xb)
     expect_equal(r$ratio_min_db, attendu$ratio_min_db)
     expect_identical(r$date_min, attendu$date_min)
@@ -372,9 +375,9 @@ test_that("xb_date = xb rend les dates du ratio de détection", {
     expect_identical(r$duree_xa_jours, attendu$duree_xa_jours)
   }
   # quel que soit xb_date, le ratio de détection ne bouge pas
-  r_ref <- rcr_compute(serie, dates, parametres_sufosat(xb_date = Inf))
+  r_ref <- rcr_compute(serie, dates, r2(xb_date = Inf))
   for (xd in c(1, 5, 10)) {
-    r <- rcr_compute(serie, dates, parametres_sufosat(xb_date = xd))
+    r <- rcr_compute(serie, dates, r2(xb_date = xd))
     expect_identical(r$ratio_min_db, r_ref$ratio_min_db)
   }
 })
@@ -392,8 +395,8 @@ test_that("cas simulé de la mission 008 : date bien meilleure, détection ident
   serie <- array(0.05, c(nr, nc, nt))
   serie[, 1:15, k1:nt] <- 0.05 * db_vers_lineaire(-6)
   serie <- serie * array(rgamma(nr * nc * nt, shape = 4.4, rate = 4.4), c(nr, nc, nt))
-  p_avant <- parametres_sufosat(xb_date = Inf)
-  p_apres <- parametres_sufosat() # xb_date = 5
+  p_avant <- r2(xb_date = Inf)
+  p_apres <- r2() # xb_date = 5
   filtree <- s1_filter_multitemp(serie, dates, p_apres)
   r_avant <- rcr_compute(filtree, dates, p_avant)
   r_apres <- rcr_compute(filtree, dates, p_apres)
@@ -450,7 +453,7 @@ test_that("deux orbites : l'orbite au ratio de détection le plus bas donne ses 
 # Référence figée : rcr_compute() tel qu'écrit avant la mission 016 (sommes
 # cumulées par matrice d'indices, un logarithme par date et par pixel). Le
 # calcul rapide doit la rendre au bit près, avertissements compris.
-rcr_016 <- function(serie, dates, parametres = parametres_sufosat()) {
+rcr_016 <- function(serie, dates, parametres = r2()) {
   p <- valide_parametres(parametres)
   serie <- valide_serie(serie)
   d <- dim(serie)
@@ -578,7 +581,6 @@ avec_avertissements <- function(expr) {
 }
 
 # La référence de la mission 016 n'a pas les champs de la règle « rupture ».
-r2 <- function(...) parametres_sufosat(regle_date = "premiere_sous_seuil", ...)
 sans_rupture <- function(x) {
   champs <- c("date_rupture", "date_avant_rupture", "duree_rupture_jours", "ratio_rupture_db")
   if (!is.null(x$valeur)) x$valeur[champs] <- NULL else x[[1]][champs] <- NULL
@@ -630,7 +632,7 @@ test_that("mission 016 : sorties figées avant optimisation (empreinte)", {
   serie[2:4, 2:3, 40:60] <- serie[2:4, 2:3, 40:60] / 4
   serie[c(5, 99, 100, 101, 1000)] <- NA
   attendu <- c("8240f20ac3e9ab31456dde80ed51cd84", "80e5ac4169b5fa0f233c6dd698148da7")
-  reglages <- list(parametres_sufosat(), parametres_sufosat(xb = 10, xb_date = Inf, xa = 2L))
+  reglages <- list(r2(), r2(xb = 10, xb_date = Inf, xa = 2L))
   for (i in 1:2) {
     r <- rcr_compute(serie, dates, reglages[[i]])
     expect_identical(empreinte(r$ratio_min_db, r$date_min, r$date_avant, r$duree_xa_jours),
@@ -669,7 +671,7 @@ test_that("R2 : la première date sous le seuil est celle de la marche, pas cell
   serie[1, 1, 10:30] <- niveau * db_vers_lineaire(-4)
   serie[1, 1, 22:30] <- niveau * db_vers_lineaire(-9)
   # pixel 2 : stable
-  r <- rcr_compute(serie, dates)
+  r <- rcr_compute(serie, dates, r2())
   # le minimum (règle R0) tombe sur le creux profond ; R2 sur la première marche
   expect_equal(yyddd_vers_date(r$date_min[1, 1]), dates[22])
   expect_equal(yyddd_vers_date(r$date_seuil[1, 1]), dates[10])
@@ -690,20 +692,20 @@ test_that("R2 : le seuil de datation fait la frontière, en dB (passage linéair
   serie <- array(niveau, dim = c(1, 1, 20))
   serie[1, 1, 8:20] <- niveau * db_vers_lineaire(-3.5) # marche de -3,5 dB
   # seuil par défaut -3,45 dB : -3,5 dB passe
-  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
+  p <- r2()
   expect_equal(p$seuil_datation_db, -3.45)
   r <- rcr_compute(serie, dates, p)
   expect_equal(yyddd_vers_date(r$date_seuil[1, 1]), dates[8])
   # le rapport linéaire retrouve la marche injectée
   expect_equal(db_vers_lineaire(r$ratio_min_db[1, 1]), db_vers_lineaire(-3.5))
   # seuil à -3,6 dB : -3,5 dB ne passe plus ; à -3,4 dB : il passe
-  expect_true(is.na(rcr_compute(serie, dates, parametres_sufosat(seuil_datation_db = -3.6))$date_seuil[1, 1]))
+  expect_true(is.na(rcr_compute(serie, dates, r2(seuil_datation_db = -3.6))$date_seuil[1, 1]))
   expect_equal(
-    yyddd_vers_date(rcr_compute(serie, dates, parametres_sufosat(seuil_datation_db = -3.4))$date_seuil[1, 1]),
+    yyddd_vers_date(rcr_compute(serie, dates, r2(seuil_datation_db = -3.4))$date_seuil[1, 1]),
     dates[8]
   )
   # changer le seuil de datation ne change ni le ratio de détection ni le minimum
-  r6 <- rcr_compute(serie, dates, parametres_sufosat(seuil_datation_db = -3.6))
+  r6 <- rcr_compute(serie, dates, r2(seuil_datation_db = -3.6))
   expect_identical(r6$ratio_min_db, r$ratio_min_db)
   expect_identical(r6$date_min, r$date_min)
 })
@@ -720,10 +722,10 @@ test_that("R2 : égale la définition pixel par pixel (images manquantes, dates 
       serie[l, col, j:nt] <- serie[l, col, j:nt] * db_vers_lineaire(-sample(3:8, 1))
     }
     if (cas %% 2 == 0) serie[sample(length(serie), length(serie) %/% 6)] <- NA
-    for (p in list(parametres_sufosat(regle_date = "premiere_sous_seuil"),
-                   parametres_sufosat(xa = 2L, xb_date = Inf),
-                   parametres_sufosat(xb = 4, xb_date = 4, seuil_datation_db = -2.5),
-                   parametres_sufosat(xa = 1L, xb_date = 3, seuil_datation_db = -5))) {
+    for (p in list(r2(),
+                   r2(xa = 2L, xb_date = Inf),
+                   r2(xb = 4, xb_date = 4, seuil_datation_db = -2.5),
+                   r2(xa = 1L, xb_date = 3, seuil_datation_db = -5))) {
       r <- rcr_compute(serie, dates, p)
       for (l in 1:5) for (k in 1:4) {
         att <- premiere_naif(serie[l, k, ], dates, p$xa, p$xb_date, p$annee_noyau, p$seuil_datation_db)
@@ -759,7 +761,7 @@ deux_orbites <- function(p) {
 }
 
 test_that("R2 : la première date vient de n'importe quelle orbite, le ratio de l'orbite retenue", {
-  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
+  p <- r2()
   x <- deux_orbites(p)
   comb <- x$comb
   # pixel 1 : la détection retient desc (-6 dB), la date vient de asc, plus ancienne
@@ -789,7 +791,7 @@ test_that("R2 : la première date vient de n'importe quelle orbite, le ratio de 
 })
 
 test_that("R2 : repli sur le minimum quand aucune orbite ne passe sous le seuil", {
-  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
+  p <- r2()
   x <- deux_orbites(p)
   comb <- x$comb
   pm <- deux_orbites(parametres_sufosat(regle_date = "minimum"))$comb
@@ -801,7 +803,7 @@ test_that("R2 : repli sur le minimum quand aucune orbite ne passe sous le seuil"
   expect_identical(comb$duree_xa_jours[3, 1], pm$duree_xa_jours[3, 1])
   expect_identical(comb$orbite_date[3, 1], comb$orbite[3, 1])
   # avec un seuil de datation moins sévère, le pixel n'est plus en repli
-  c3 <- deux_orbites(parametres_sufosat(seuil_datation_db = -3))$comb
+  c3 <- deux_orbites(r2(seuil_datation_db = -3))$comb
   expect_false(c3$date_repli[3, 1])
   expect_equal(yyddd_vers_date(c3$date_min[3, 1]), x$dates_asc[10])
   # un pixel sans ratio (aucune donnée) n'a pas de date et n'est pas en repli
@@ -813,7 +815,7 @@ test_that("R2 : repli sur le minimum quand aucune orbite ne passe sous le seuil"
 })
 
 test_that("R2 : en cas d'égalité de date, la première orbite de la liste l'emporte", {
-  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
+  p <- r2()
   dates <- dates_12(20)
   a <- array(niveau, dim = c(1, 1, 20))
   b <- a
@@ -832,7 +834,7 @@ test_that("R2 : en cas d'égalité de date, la première orbite de la liste l'em
 })
 
 test_that("R2 : une liste de résultats sans les champs de la règle est refusée", {
-  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
+  p <- r2()
   dates <- dates_12(10)
   r <- rcr_compute(array(niveau, dim = c(1, 1, 10)), dates, p)
   r$date_seuil <- NULL
@@ -864,7 +866,7 @@ test_that("R2 : prolonger la série ne change pas une date déjà sortie ; R0 la
       serie[i, 1, j2:n_long] <- serie[i, 1, j2:n_long] * db_vers_lineaire(-4)
     }
   }
-  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
+  p <- r2()
   court <- rcr_compute(serie[, , seq_len(n_court), drop = FALSE], dates[seq_len(n_court)], p)
   long <- rcr_compute(serie, dates, p)
 
@@ -904,7 +906,7 @@ test_that("R2 : prolonger deux orbites ne change pas une date trouvée avant la 
   }
   asc <- fabrique()
   desc <- fabrique()
-  p <- parametres_sufosat(regle_date = "premiere_sous_seuil")
+  p <- r2()
   recoupe <- function(n) {
     rcr_combine_orbites(list(
       asc = rcr_compute(asc[, , seq_len(n), drop = FALSE], d_asc[seq_len(n)], p),

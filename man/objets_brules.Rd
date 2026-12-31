@@ -37,6 +37,11 @@ de sa date retenue ou l'année précédente, atteint \code{seuil_feu}. La date
 retenue est recalculée depuis \code{dates} avec la règle \code{date_objet} de
 \code{parametres} (les dates des pixels, elles, sont celles de la carte).
 }
+\details{
+Une campagne d'hiver est coupée en deux par l'année civile : une vraie coupe
+de l'hiver précédant un feu, à dates de pixels étalées, peut être retirée si
+l'année du feu est la plus représentée dans l'objet.
+}
 \examples{
 \dontrun{
 feu <- objets_brules("carte/dates.tif", "carte/objets.tif", "effis.gpkg")

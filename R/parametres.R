@@ -35,8 +35,8 @@
 #'   `"rupture"` (défaut), `"premiere_sous_seuil"` ou `"minimum"`. Avec
 #'   `"rupture"` (mission 427), la date est celle de la plus forte baisse
 #'   **qui tient** : par orbite, le minimum du ratio entre la moyenne des
-#'   `xb_rupture` images suivant la date et celle des `xb_rupture` images qui la
-#'   précèdent ; l'orbite au ratio le plus bas donne la date. Sans seuil. Voir
+#'   images des `jours_rupture` jours suivant la date et celle des images des
+#'   `jours_rupture` jours qui la précèdent ; l'orbite au ratio le plus bas donne la date. Sans seuil ; `date_peu_sure = FALSE` ne garantit pas la date. Voir
 #'   `docs/analyses/dates-pluriannuelles.md`. **Provisoire, non sourcé** (absent
 #'   de M24 et B18). Avec
 #'   `"premiere_sous_seuil"` (règle R2 de `docs/analyses/regles-de-date.md`,
@@ -49,10 +49,14 @@
 #'   ni le ratio de détection ni les pixels détectés. Défaut décidé par Pascal
 #'   le 2026-11-24 comme défaut d'alors ; remplacée par `"rupture"` parce qu'elle
 #'   date la première baisse passagère d'une longue série.
-#' @param xb_rupture Nombre d'images de chaque côté de la date pour la règle
-#'   `"rupture"` (moins aux bords de la série, jamais moins de `xa` après).
-#'   Entier au moins égal à `xa`. Défaut 30 (environ un an à 12 jours),
-#'   **provisoire, non sourcé** (simulation).
+#' @param jours_rupture Durée, en jours, de chaque côté de la date pour la
+#'   règle `"rupture"`, avec au moins `xa` images de chaque côté (moins avant
+#'   en début de série). Comptée en jours parce que le pas des images change
+#'   (12 jours, puis 6 avec Sentinel-1C et 1D). Entier au moins égal à 1.
+#'   Défaut 365, pour que chaque côté couvre une année de saisons,
+#'   **provisoire, non sourcé** (simulation). Limites : une coupe faite en deux
+#'   passes est souvent datée de la seconde ; près de la fin de la série le côté
+#'   d'après est court, et les dates y restent attirées.
 #' @param date_objet Règle de la date d'un objet (`date_mediane`) :
 #'   `"annee_majoritaire"` (défaut), médiane des seuls pixels de l'année la plus
 #'   représentée (à égalité, la plus ancienne) ; `"mediane"`, médiane de tous
@@ -131,7 +135,7 @@ parametres_sufosat <- function(polarisation = "VH",
                                xb = Inf,
                                xb_date = 5L,
                                regle_date = "rupture",
-                               xb_rupture = 30L,
+                               jours_rupture = 365L,
                                date_objet = "annee_majoritaire",
                                part_date_sure = 0.8,
                                seuil_datation_db = NULL,
@@ -161,7 +165,7 @@ parametres_sufosat <- function(polarisation = "VH",
     xb = xb,
     xb_date = xb_date,
     regle_date = regle_date,
-    xb_rupture = xb_rupture,
+    jours_rupture = jours_rupture,
     date_objet = date_objet,
     part_date_sure = part_date_sure,
     seuil_datation_db = seuil_datation_db,
@@ -289,7 +293,7 @@ print.parametres_sufosat <- function(x, ...) {
     paste0("  xb                  : ", texte_xb(x$xb), " (d\u00e9tection)"),
     paste0("  xb_date             : ", texte_xb(x$xb_date), " (date de coupe)"),
     paste0("  regle_date          : ", x$regle_date),
-    paste0("  xb_rupture          : ", x$xb_rupture, " images"),
+    paste0("  jours_rupture       : ", x$jours_rupture, " jours"),
     paste0("  date_objet          : ", x$date_objet),
     paste0("  part_date_sure      : ", format(x$part_date_sure)),
     paste0("  seuil_datation_db   : ", format(x$seuil_datation_db), " dB"),
@@ -318,7 +322,7 @@ texte_xb <- function(xb) {
 # Validation ----------------------------------------------------------------
 
 noms_parametres <- c(
-  "polarisation", "xa", "xb", "xb_date", "regle_date", "xb_rupture", "date_objet",
+  "polarisation", "xa", "xb", "xb_date", "regle_date", "jours_rupture", "date_objet",
   "part_date_sure", "seuil_datation_db", "facteur_seuil", "ts_db", "tp_db",
   "combinaison_orbites", "connexite", "surface_min_ha", "fermeture",
   "taille_fermeture", "fenetre_filtre", "annee_noyau", "seuil_tcd",
@@ -363,7 +367,7 @@ valide_parametres <- function(p) {
     )
   }
   choix(p$regle_date, "regle_date", c("rupture", "premiere_sous_seuil", "minimum"))
-  p$xb_rupture <- entier(p$xb_rupture, "xb_rupture", min = p$xa)
+  p$jours_rupture <- entier(p$jours_rupture, "jours_rupture", min = 1L)
   choix(p$date_objet, "date_objet", c("annee_majoritaire", "mediane"))
   if (!est_scalaire_num(p$part_date_sure) || p$part_date_sure < 0 || p$part_date_sure > 1) {
     stop("`part_date_sure` doit \u00eatre une part entre 0 et 1.", call. = FALSE)

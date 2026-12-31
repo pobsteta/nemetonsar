@@ -1,10 +1,10 @@
 # nemetonsar (version en cours)
 
 * **Dates sur plusieurs années.** La règle par défaut est `regle_date = "rupture"` : la plus forte
-  baisse entre les 30 images d'avant et les 30 d'après (`xb_rupture`). L'ancienne règle datait
+  baisse entre les images des 365 jours d'avant et des 365 jours d'après (`jours_rupture`). L'ancienne règle datait
   souvent un creux passager, d'autant plus que la série est longue ; elle reste choisissable
   (`"premiere_sous_seuil"`). Pixels détectés et ratio inchangés ; `dates.tif` change, et avec lui
-  les objets gardés selon la période. Voir `docs/analyses/dates-pluriannuelles.md`.
+  les objets gardés selon la période, et le masque des pixels datés de 2019 retirés de la forêt. Voir `docs/analyses/dates-pluriannuelles.md`.
 * `date_mediane` d'un objet : médiane des pixels de l'année la plus représentée
   (`date_objet = "mediane"` pour l'ancienne).
 * Nouvelles colonnes des objets : `part_date_proche` et `date_peu_sure` (seuil `part_date_sure`,

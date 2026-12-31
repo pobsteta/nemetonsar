@@ -1478,6 +1478,10 @@ attribution_methode <- paste0(
 #' retenue est recalculée depuis `dates` avec la règle `date_objet` de
 #' `parametres` (les dates des pixels, elles, sont celles de la carte).
 #'
+#' Une campagne d'hiver est coupée en deux par l'année civile : une vraie coupe
+#' de l'hiver précédant un feu, à dates de pixels étalées, peut être retirée si
+#' l'année du feu est la plus représentée dans l'objet.
+#'
 #' @param dates Carte des dates en `YYDDD` (`dates.tif`) : chemin ou
 #'   `SpatRaster`.
 #' @param objets Carte des identifiants d'objets (`objets.tif`), même grille.

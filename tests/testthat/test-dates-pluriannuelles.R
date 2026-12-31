@@ -95,3 +95,40 @@ test_that("objets_brules refuse des grilles différentes, accepte une carte vide
   vide <- terra::setValues(m$objets, NA)
   expect_identical(nrow(objets_brules(m$dates, vide, feu)), 0L)
 })
+
+# Pas de 12 jours puis de 6 (S1C et S1D), saison de +-1,5 dB.
+serie_saison <- function(chute, coupe = as.Date("2024-03-01")) {
+  dates <- c(seq(as.Date("2018-01-03"), as.Date("2026-06-28"), by = 12),
+             seq(as.Date("2026-07-04"), as.Date("2026-12-28"), by = 6))
+  saison <- 1.5 * cos(2 * pi * (as.numeric(format(dates, "%j")) - 20) / 365)
+  v <- 10^((saison - chute * (dates >= coupe)) / 10)
+  list(serie = array(v, c(1, 1, length(v))), dates = dates, coupe = coupe)
+}
+rupture <- function(s, troue) {
+  if (troue) s$serie[1, 1, c(7, 100, 270)] <- NA
+  rcr_compute(s$serie, s$dates, p)
+}
+
+# Sans coupe, le minimum reste arbitraire (et attiré vers la fin de série) :
+# c'est la taille de la fausse baisse qui compte. Avec 30 images : -0,8 dB.
+test_that("passage à 6 jours : la saison ne fait pas une coupe à la fin de série", {
+  for (troue in c(FALSE, TRUE)) {
+    expect_gt(rupture(serie_saison(0), troue)$ratio_rupture_db[1], -0.6)
+  }
+})
+
+test_that("passage à 6 jours : une coupe d'avant la bascule garde sa date", {
+  s <- serie_saison(0.7)
+  for (troue in c(FALSE, TRUE)) {
+    d <- yyddd_vers_date(rupture(s, troue)$date_rupture[1])
+    expect_lt(abs(jours(d) - jours(s$coupe)), 45)
+  }
+})
+
+test_that("fenêtre en jours : au moins xa images de chaque côté", {
+  s <- serie_saison(2)
+  q <- parametres_sufosat(jours_rupture = 1L)
+  r <- rcr_compute(s$serie, s$dates, q)
+  expect_lt(abs(jours(yyddd_vers_date(r$date_rupture[1])) - jours(s$coupe)), 45)
+  expect_error(parametres_sufosat(jours_rupture = 0), "`jours_rupture`")
+})
