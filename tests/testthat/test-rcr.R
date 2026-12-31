@@ -930,3 +930,45 @@ test_that("R2 : prolonger deux orbites ne change pas une date trouvée avant la 
   sous <- !court$date_repli & !is.na(court$date_min)
   expect_true(all(long$date_min[sous] <= court$date_min[sous]))
 })
+
+# Règle « rupture » écrite pixel par pixel depuis sa définition (mission 427).
+rupture_naive <- function(v, dates, xa, jours) {
+  i <- which(!is.na(v))
+  w <- v[i]
+  j <- as.numeric(dates[i])
+  meilleur <- Inf
+  k_min <- NA_integer_
+  for (k in seq_len(max(length(i) - xa, 0L))) {
+    if (dates[i[k]] < as.Date("2019-01-01")) next
+    apres <- which(j > j[k] & j <= j[k] + jours)
+    if (length(apres) < xa) apres <- k + seq_len(xa)
+    avant <- which(j <= j[k] & j > j[k] - jours)
+    if (length(avant) < xa) avant <- max(1L, k - xa + 1L):k
+    q <- mean(w[apres]) / mean(w[avant])
+    if (q < meilleur) {
+      meilleur <- q
+      k_min <- k
+    }
+  }
+  c(10 * log10(if (is.na(k_min)) NA else meilleur),
+    date_vers_yyddd(dates[i[k_min + 1L]]), date_vers_yyddd(dates[i[k_min]]))
+}
+
+test_that("« rupture » égale sa définition pixel par pixel (pas de 12 puis 6 jours)", {
+  set.seed(427)
+  dates <- c(seq(as.Date("2018-09-01"), by = 12, length.out = 40),
+             seq(as.Date("2019-12-28"), by = 6, length.out = 30))
+  nt <- length(dates)
+  pleine <- array(niveau * exp(rnorm(4 * 5 * nt, sd = 0.4)), dim = c(4, 5, nt))
+  troue <- pleine
+  troue[runif(length(troue)) < 0.3] <- NA
+  troue[1, 1, ] <- NA # pixel jamais valide
+  troue[2, 1, -(1:3)] <- NA # trop peu d'images valides
+  for (serie in list(pleine, troue)) for (jours in c(30L, 365L)) {
+    r <- rcr_compute(serie, dates, parametres_sufosat(jours_rupture = jours))
+    attendu <- apply(serie, 1:2, rupture_naive, dates = dates, xa = 3L, jours = jours)
+    expect_equal(as.vector(r$ratio_rupture_db), as.vector(attendu[1, , ]))
+    expect_equal(as.vector(r$date_rupture), as.vector(attendu[2, , ]))
+    expect_equal(as.vector(r$date_avant_rupture), as.vector(attendu[3, , ]))
+  }
+})
